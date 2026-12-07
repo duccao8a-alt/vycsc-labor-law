@@ -159,9 +159,7 @@
       enabled: h('input', { type: 'checkbox', checked: q.enabled }),
       numQuestions: h('input', { class: 'a-in', type: 'number', min: '1', max: '200', value: q.numQuestions }),
       durationMinutes: h('input', { class: 'a-in', type: 'number', min: '1', max: '300', value: q.durationMinutes }),
-      passScore: h('input', { class: 'a-in', type: 'number', min: '1', max: '200', value: q.passScore }),
-      shuffleQuestions: h('input', { type: 'checkbox', checked: q.shuffleQuestions }),
-      shuffleOptions: h('input', { type: 'checkbox', checked: q.shuffleOptions })
+      passScore: h('input', { class: 'a-in', type: 'number', min: '1', max: '200', value: q.passScore })
     };
     function imageBlock(kind, label, hint) {
       var box = h('div', { class: 'a-field' });
@@ -189,8 +187,8 @@
       var body = { quiz: {} };
       Object.keys(inputs).forEach(function (k) { body[k] = inputs[k].value; });
       body.quiz.enabled = qi.enabled.checked;
-      body.quiz.shuffleQuestions = qi.shuffleQuestions.checked;
-      body.quiz.shuffleOptions = qi.shuffleOptions.checked;
+      body.quiz.shuffleQuestions = true;
+      body.quiz.shuffleOptions = true;
       ['numQuestions', 'durationMinutes', 'passScore'].forEach(function (k) { body.quiz[k] = qi[k].value; });
       saveBtn.disabled = true;
       try { var r = await api('/api/admin/settings', { method: 'PUT', body: body }); toast('Đã lưu cài đặt'); render(); }
@@ -215,8 +213,7 @@
         h('label', { class: 'a-check' }, qi.enabled, 'Mở bài kiểm tra cho mọi người làm'),
         h('div', { class: 'a-grid', style: { marginTop: '10px' } },
           field('Số câu mỗi đề', qi.numQuestions, 'Lấy ngẫu nhiên từ ngân hàng câu hỏi'), field('Thời gian làm bài (phút)', qi.durationMinutes), field('Điểm đạt (số câu đúng tối thiểu)', qi.passScore)),
-        h('label', { class: 'a-check' }, qi.shuffleQuestions, 'Đảo thứ tự các câu hỏi'),
-        h('label', { class: 'a-check' }, qi.shuffleOptions, 'Đảo thứ tự đáp án A, B, C (mỗi người mỗi khác)')),
+        h('p', { class: 'a-hint' }, 'Các câu hỏi trắc nghiệm và đáp án A, B, C luôn được tự động đảo ngẫu nhiên ở mỗi lượt làm bài.')),
       h('div', { class: 'a-row right' }, saveBtn));
   }
 
@@ -276,7 +273,7 @@
 
     return h('div', null,
       h('div', { class: 'a-card' }, h('h2', null, 'Thêm văn bản tra cứu'),
-        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hỗ trợ file Word (.docx), PDF (có chữ, không phải ảnh scan), văn bản (.txt) và JSON. Hệ thống tự chia theo “Chương/Phần” và “Điều”; bạn có thể chỉnh lại sau khi tải lên.'),
+        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hỗ trợ file Word (.docx), PDF (có chữ, không phải ảnh scan) và văn bản (.txt). Hệ thống tự chia theo “Chương/Phần” và “Điều”; bạn có thể chỉnh lại sau khi tải lên.'),
         field('Tên văn bản', titleIn),
         h('div', { class: 'a-row' }, fileIn, upBtn, h('button', { class: 'btn btn-secondary', type: 'button', onclick: pasteDialog }, 'Hoặc dán nội dung')),
         report),
@@ -413,7 +410,7 @@
     laws.forEach(function (l) { lawSelect.appendChild(h('option', { value: l.id }, l.title)); });
     var genFileIn = h('input', { type: 'file', accept: '.docx,.pdf,.txt,.md,.json', hidden: true });
     var genFileLabel = h('span', { class: 'a-hint', style: { margin: 0 } }, 'Chưa chọn file');
-    var genFileBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: function () { genFileIn.click(); } }, 'Chọn file (.docx, .pdf, .txt, .json)...');
+    var genFileBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: function () { genFileIn.click(); } }, 'Chọn file (.docx, .pdf, .txt)...');
     genFileIn.addEventListener('change', function () {
       genFileLabel.textContent = genFileIn.files[0] ? genFileIn.files[0].name : 'Chưa chọn file';
     });
@@ -533,7 +530,7 @@
           genBtn),
         genReport),
       h('div', { class: 'a-card' }, h('h2', null, 'Tải câu hỏi lên từ máy tính'),
-        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Mỗi câu có đúng 3 đáp án A, B, C và 1 đáp án đúng. Hỗ trợ file Excel (.xlsx), CSV, Word (.docx), văn bản (.txt), PDF và JSON. Cách dễ nhất: tải file mẫu Excel, điền câu hỏi rồi tải lên.'),
+        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Mỗi câu có đúng 3 đáp án A, B, C và 1 đáp án đúng. Hỗ trợ file Excel (.xlsx), CSV, Word (.docx), văn bản (.txt) và PDF. Cách dễ nhất: tải file mẫu Excel, điền câu hỏi rồi tải lên.'),
         h('div', { class: 'a-row', style: { marginBottom: '8px' } },
           h('label', { class: 'a-check' }, mode.append, 'Thêm vào ngân hàng hiện có'),
           h('label', { class: 'a-check' }, mode.replace, 'Thay thế toàn bộ ngân hàng')),
@@ -573,49 +570,7 @@
         toast('Đã đổi mật khẩu'); render();
       } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
     });
-
-    var modeText = ME.storageMode === 'upstash'
-      ? 'Đang lưu tự động trên đám mây (Upstash Redis) – dữ liệu an toàn khi khởi động lại.'
-      : ME.storageMode === 'gist'
-        ? 'Đang lưu tự động trên đám mây (GitHub Gist) – dữ liệu an toàn khi khởi động lại.'
-        : 'Đang lưu cục bộ trên máy chủ (data/db.json).';
-    var restoreIn = h('input', { type: 'file', accept: '.json', hidden: true });
-    var restoreBtn = h('button', { class: 'btn btn-secondary', type: 'button', onclick: function () { restoreIn.click(); } }, '⬆ Khôi phục từ file sao lưu (.json)');
-    restoreIn.addEventListener('change', async function () {
-      var f = restoreIn.files[0];
-      if (!f) return;
-      if (!(await confirmDanger('Khôi phục dữ liệu?', 'Dữ liệu hiện tại (văn bản, câu hỏi, kết quả, giao diện) sẽ được thay bằng nội dung trong file sao lưu.', 'Khôi phục'))) {
-        restoreIn.value = '';
-        return;
-      }
-      var fd = new FormData();
-      fd.append('file', f);
-      restoreBtn.disabled = true;
-      restoreBtn.textContent = 'Đang khôi phục...';
-      try {
-        var r = await api('/api/admin/restore', { method: 'POST', body: fd });
-        toast('Đã khôi phục ' + r.laws + ' văn bản, ' + r.questions + ' câu hỏi, ' + r.results + ' kết quả');
-        render();
-      } catch (ex) {
-        toast(ex.message, 'error');
-        restoreBtn.disabled = false;
-        restoreBtn.textContent = '⬆ Khôi phục từ file sao lưu (.json)';
-      }
-      restoreIn.value = '';
-    });
-
-    var backupCard = h('div', { class: 'a-card', style: { maxWidth: '560px' } },
-      h('h2', null, 'Lưu trữ & Sao lưu dữ liệu'),
-      h('p', { class: 'a-hint', style: { marginBottom: '12px', color: '#0f1d33' } }, h('b', null, 'Trạng thái lưu trữ: '), modeText),
-      (ME.isRender && ME.storageMode === 'local')
-        ? h('div', { class: 'a-warn' }, 'Bạn đang chạy trên Render gói miễn phí nhưng chưa cấu hình lưu trữ đám mây (UPSTASH_REDIS_REST_URL hoặc GITHUB_GIST_TOKEN). Hãy cấu hình theo hướng dẫn DEPLOY_FREE.md hoặc tải file sao lưu định kỳ để tránh mất dữ liệu khi máy chủ khởi động lại.')
-        : null,
-      h('div', { class: 'a-row' },
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: function () { download('/api/admin/backup'); } }, '⬇ Tải bản sao lưu toàn bộ (.json)'),
-        restoreIn,
-        restoreBtn));
-
-    return h('div', null, form, backupCard);
+    return form;
   }
 
   /* ============================== Khởi động ============================== */
