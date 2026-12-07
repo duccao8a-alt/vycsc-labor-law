@@ -165,13 +165,9 @@ app.post('/api/quiz/start', startLimiter, (req, res) => {
   if (!cfg.enabled) return fail(res, 'Bài kiểm tra hiện đang đóng. Vui lòng quay lại sau.', 403);
   if (!db.questions.length) return fail(res, 'Chưa có câu hỏi nào trong ngân hàng đề. Vui lòng liên hệ quản trị viên.', 409);
 
-  let pool = shuffle(db.questions).slice(0, Math.min(cfg.numQuestions, db.questions.length));
-  if (!cfg.shuffleQuestions) {
-    const order = new Map(db.questions.map((q, i) => [q.id, i]));
-    pool.sort((a, b) => order.get(a.id) - order.get(b.id));
-  }
+  const pool = shuffle(db.questions).slice(0, Math.min(cfg.numQuestions, db.questions.length));
   const questions = pool.map((q) => {
-    const order = cfg.shuffleOptions ? shuffle([0, 1, 2]) : [0, 1, 2];
+    const order = shuffle([0, 1, 2]);
     return {
       qid: q.id,
       text: q.text,
@@ -370,8 +366,8 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     s.quiz.durationMinutes = int(q.durationMinutes, 1, 300, s.quiz.durationMinutes);
     s.quiz.passScore = int(q.passScore, 1, s.quiz.numQuestions, s.quiz.passScore);
     if (s.quiz.passScore > s.quiz.numQuestions) s.quiz.passScore = s.quiz.numQuestions;
-    s.quiz.shuffleQuestions = q.shuffleQuestions !== undefined ? !!q.shuffleQuestions : s.quiz.shuffleQuestions;
-    s.quiz.shuffleOptions = q.shuffleOptions !== undefined ? !!q.shuffleOptions : s.quiz.shuffleOptions;
+    s.quiz.shuffleQuestions = true;
+    s.quiz.shuffleOptions = true;
   }
   save();
   res.json({ ok: true, settings: s });
