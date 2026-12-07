@@ -50,58 +50,21 @@
   }
 
 
-  /** Chỉ cho nhập chữ số, tự động định dạng DD/MM/YYYY. */
-  function formatDateInput(raw) {
-    var digits = String(raw || '').replace(/\D/g, '').slice(0, 8);
-    if (digits.length <= 2) return digits;
-    if (digits.length <= 4) return digits.slice(0, 2) + '/' + digits.slice(2);
-    return digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4, 8);
+  /** Chỉ cho nhập chữ số, tối đa 4 chữ số. */
+  function formatYearInput(raw) {
+    return String(raw || '').replace(/\D/g, '').slice(0, 4);
   }
 
-  /** Đổi ISO YYYY-MM-DD sang DD/MM/YYYY. */
-  function isoToDisplay(iso) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
-    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
-  }
-
-  /** Đổi DD/MM/YYYY sang ISO YYYY-MM-DD nếu hợp lệ. */
-  function displayToIso(raw) {
-    var r = validateBirthDate(raw);
-    return r.ok ? r.iso : '';
-  }
-
-  /** Ngày tháng năm sinh: DD/MM/YYYY (hoặc YYYY-MM-DD), năm từ MIN_YEAR đến MAX_YEAR. */
-  function validateBirthDate(raw) {
+  /** Năm sinh: 4 chữ số, từ MIN_YEAR đến MAX_YEAR. */
+  function validateYear(raw) {
     var s = String(raw == null ? '' : raw).trim();
     if (!s) return { ok: false, message: EMPTY_MSG };
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) s = isoToDisplay(s);
-    var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
-    if (!m) return { ok: false, message: 'Ngày tháng năm sinh không hợp lệ (nhập DD/MM/YYYY)' };
-    var d = parseInt(m[1], 10);
-    var mo = parseInt(m[2], 10);
-    var y = parseInt(m[3], 10);
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) {
-      return { ok: false, message: 'Ngày tháng năm sinh không hợp lệ (nhập DD/MM/YYYY)' };
-    }
-    var dt = new Date(y, mo - 1, d);
-    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) {
-      return { ok: false, message: 'Ngày tháng năm sinh không hợp lệ (nhập DD/MM/YYYY)' };
-    }
+    if (!/^\d{4}$/.test(s)) return { ok: false, message: 'Năm sinh không hợp lệ (nhập 4 chữ số, ví dụ 1990)' };
+    var y = +s;
     if (y < MIN_YEAR || y > MAX_YEAR) {
       return { ok: false, message: 'Năm sinh phải từ ' + MIN_YEAR + ' đến ' + MAX_YEAR };
     }
-    var dd = String(d).padStart(2, '0');
-    var mm = String(mo).padStart(2, '0');
-    var yyyy = String(y);
-    return { ok: true, value: dd + '/' + mm + '/' + yyyy, iso: yyyy + '-' + mm + '-' + dd, year: y };
-  }
-
-  /** Giới tính: chỉ chấp nhận Nam hoặc Nữ. */
-  function validateGender(raw) {
-    var s = String(raw == null ? '' : raw).trim();
-    if (!s) return { ok: false, message: EMPTY_MSG };
-    if (s === 'Nam' || s === 'Nữ') return { ok: true, value: s };
-    return { ok: false, message: 'Vui lòng chọn giới tính Nam hoặc Nữ' };
+    return { ok: true, value: y };
   }
 
   return {
@@ -110,10 +73,7 @@
     MAX_YEAR: MAX_YEAR,
     cleanName: cleanName,
     validateName: validateName,
-    formatDateInput: formatDateInput,
-    isoToDisplay: isoToDisplay,
-    displayToIso: displayToIso,
-    validateBirthDate: validateBirthDate,
-    validateGender: validateGender
+    formatYearInput: formatYearInput,
+    validateYear: validateYear
   };
 });

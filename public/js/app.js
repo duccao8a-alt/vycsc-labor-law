@@ -66,23 +66,48 @@
   async function viewHome() {
     var q = settings.quiz;
     var quizDesc = q.available ? 'Làm bài trắc nghiệm ' + q.numQuestions + ' câu' : 'Làm bài trắc nghiệm';
-    var wrap = h('div', null);
+    var wrap = h('div', { class: 'home-wrap' });
     var resumeSlot = h('div', null);
     wrap.appendChild(resumeSlot);
+
+    var bannerNode = settings.heroImage
+      ? h('div', { class: 'hero-banner-wrap' }, h('img', { class: 'hero-banner', src: settings.heroImage, alt: 'Banner ' + settings.orgName }))
+      : h('div', { class: 'hero-ribbon', 'aria-hidden': 'true' });
+
     wrap.appendChild(h('section', { class: 'card hero' },
-      settings.heroImage ? h('img', { class: 'hero-banner', src: settings.heroImage, alt: '' }) : null,
-      h('div', { class: 'hero-kicker' }, settings.heroKicker),
-      h('h1', { class: 'hero-title' }, settings.heroTitle),
-      h('p', { class: 'hero-sub' }, settings.heroSubtitle),
-      h('div', { class: 'mode-grid' },
-        h('a', { class: 'mode-btn primary', href: '#/tra-cuu' },
-          h('span', { class: 'mode-title' }, settings.lookupTitle),
-          h('span', { class: 'mode-desc' }, settings.lookupDesc)),
-        h('a', { class: 'mode-btn accent', href: '#/kiem-tra' },
-          h('span', { class: 'mode-title' }, settings.quizTitle),
-          h('span', { class: 'mode-desc' }, quizDesc))),
-      h('div', { class: 'home-links' },
-        h('a', { class: 'home-link', href: '#/bang-xep-hang' }, '🏆 Xem bảng xếp hạng'))));
+      bannerNode,
+      h('div', { class: 'hero-body' },
+        h('div', { class: 'hero-kicker' }, h('span', { class: 'kicker-star', 'aria-hidden': 'true' }, '★'), ' ', settings.heroKicker),
+        h('h1', { class: 'hero-title' }, settings.heroTitle),
+        h('div', { class: 'youth-divider', 'aria-hidden': 'true' }),
+        h('p', { class: 'hero-sub' }, settings.heroSubtitle),
+        h('div', { class: 'mode-grid' },
+          h('a', { class: 'mode-btn primary', href: '#/tra-cuu' },
+            h('span', { class: 'mode-title' }, settings.lookupTitle),
+            h('span', { class: 'mode-desc' }, settings.lookupDesc)),
+          h('a', { class: 'mode-btn accent', href: '#/kiem-tra' },
+            h('span', { class: 'mode-title' }, settings.quizTitle),
+            h('span', { class: 'mode-desc' }, quizDesc))),
+        h('div', { class: 'home-links' },
+          h('a', { class: 'home-link', href: '#/bang-xep-hang' }, '🏆 Xem bảng xếp hạng')))));
+
+    wrap.appendChild(h('section', { class: 'feature-strip', 'aria-label': 'Tiện ích nổi bật' },
+      h('a', { class: 'feature-card blue', href: '#/tra-cuu' },
+        h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '📘'),
+        h('div', { class: 'feature-text' },
+          h('h3', null, 'Tra cứu văn bản rõ ràng'),
+          h('p', null, settings.lawCount > 0 ? 'Hiện có ' + settings.lawCount + ' văn bản đã cập nhật, tìm kiếm nhanh theo từ khóa.' : 'Phân chia mạch lạc theo từng Chương, Mục và Điều khoản.'))),
+      h('a', { class: 'feature-card green', href: '#/kiem-tra' },
+        h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '📝'),
+        h('div', { class: 'feature-text' },
+          h('h3', null, 'Kiểm tra & chấm điểm ngay'),
+          h('p', null, q.available ? q.numQuestions + ' câu trắc nghiệm A, B, C · ' + q.durationMinutes + ' phút · Đảo đề ngẫu nhiên.' : 'Trắc nghiệm 3 đáp án A, B, C, đảo câu hỏi tự động.'))),
+      h('a', { class: 'feature-card gold', href: '#/bang-xep-hang' },
+        h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '🏅'),
+        h('div', { class: 'feature-text' },
+          h('h3', null, 'Bảng xếp hạng thi đua'),
+          h('p', null, 'Ghi nhận điểm cao nhất và thời gian hoàn thành nhanh nhất.')))));
+
     setView(wrap);
 
     // bài làm dở
@@ -291,32 +316,11 @@
     var touched = {};
     var nameIn = h('input', { class: 'input', id: 'name', type: 'text', placeholder: 'Nguyễn Văn A', autocomplete: 'name', maxlength: '60', value: last.name || '' });
     var nameErr = h('div', { class: 'field-error', role: 'alert' });
-
-    var dateIn = h('input', { class: 'input', id: 'birthDate', type: 'text', inputmode: 'numeric', placeholder: 'DD/MM/YYYY (ví dụ: 15/08/1995)', maxlength: '10', autocomplete: 'bday', value: last.birthDate || '' });
-    var dateErr = h('div', { class: 'field-error', role: 'alert' });
-    var datePicker = h('input', { class: 'input date-picker', id: 'birthDatePicker', type: 'date', min: V.MIN_YEAR + '-01-01', max: V.MAX_YEAR + '-12-31', 'aria-label': 'Chọn ngày tháng năm sinh' });
-    datePicker.value = last.birthDate ? V.displayToIso(last.birthDate) : '';
-
-    var selectedGender = last.gender === 'Nam' || last.gender === 'Nữ' ? last.gender : '';
-    var genderErr = h('div', { class: 'field-error', role: 'alert' });
-    var genderGroup = h('div', { class: 'gender-group', role: 'radiogroup', 'aria-label': 'Giới tính' });
-    var genderRadios = {};
-    var genderLabels = {};
-    ['Nam', 'Nữ'].forEach(function (gVal) {
-      var radio = h('input', { type: 'radio', name: 'gender', value: gVal, checked: selectedGender === gVal });
-      var lbl = h('label', { class: 'gender-opt' + (selectedGender === gVal ? ' selected' : '') }, radio, h('span', null, gVal));
-      radio.addEventListener('change', function () {
-        if (radio.checked) {
-          selectedGender = gVal;
-          touched.gender = true;
-          Object.keys(genderLabels).forEach(function (k) { genderLabels[k].classList.toggle('selected', k === gVal); });
-          checkGender(true);
-        }
-      });
-      genderRadios[gVal] = radio;
-      genderLabels[gVal] = lbl;
-      genderGroup.appendChild(lbl);
-    });
+    var yearIn = h('input', { class: 'input', id: 'birthYear', type: 'text', inputmode: 'numeric', placeholder: 'Ví dụ: 1990', maxlength: '4', autocomplete: 'off', value: last.birthYear || '' });
+    var yearErr = h('div', { class: 'field-error', role: 'alert' });
+    var yearSel = h('select', { class: 'input year-select', 'aria-label': 'Chọn năm sinh từ danh sách' }, h('option', { value: '' }, 'Chọn năm'));
+    for (var yy = V.MAX_YEAR; yy >= V.MIN_YEAR; yy--) yearSel.appendChild(h('option', { value: String(yy) }, String(yy)));
+    yearSel.value = last.birthYear ? String(last.birthYear) : '';
 
     var submitBtn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Xác nhận');
     var formErr = h('div', { class: 'field-error', role: 'alert', style: { textAlign: 'center' } });
@@ -335,42 +339,32 @@
       else { nameErr.textContent = ''; nameIn.classList.remove('invalid'); }
       return res;
     }
-    function checkDate(force) {
-      var res = V.validateBirthDate(dateIn.value);
-      datePicker.value = res.ok ? res.iso : '';
-      if (force || touched.birthDate || dateIn.value.length === 10) show(dateIn, dateErr, res);
-      else { dateErr.textContent = ''; dateIn.classList.remove('invalid'); }
-      return res;
-    }
-    function checkGender(force) {
-      var res = V.validateGender(selectedGender);
-      if (res.ok || force || touched.gender) {
-        genderErr.textContent = res.ok ? '' : res.message;
-        genderGroup.classList.toggle('invalid', !res.ok);
-      } else {
-        genderErr.textContent = '';
-        genderGroup.classList.remove('invalid');
-      }
+    function checkYear(force) {
+      var res = V.validateYear(yearIn.value);
+      if (res.ok) yearSel.value = String(res.value);
+      else yearSel.value = '';
+      if (force || touched.year || yearIn.value.length === 4) show(yearIn, yearErr, res);
+      else { yearErr.textContent = ''; yearIn.classList.remove('invalid'); }
       return res;
     }
 
     nameIn.addEventListener('input', function () { checkName(false); });
     nameIn.addEventListener('blur', function () { touched.name = true; checkName(false); });
-    // Ngày tháng năm sinh: chỉ cho nhập số, tự định dạng DD/MM/YYYY
-    dateIn.addEventListener('keydown', function (e) {
+    // Năm sinh: chỉ cho nhập số (tối đa 4 chữ số)
+    yearIn.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) return; // phím điều khiển
       if (!/[0-9]/.test(e.key)) e.preventDefault();
     });
-    dateIn.addEventListener('input', function () {
-      var f = V.formatDateInput(dateIn.value);
-      if (f !== dateIn.value) dateIn.value = f;
-      checkDate(false);
+    yearIn.addEventListener('input', function () {
+      var f = V.formatYearInput(yearIn.value);
+      if (f !== yearIn.value) yearIn.value = f;
+      checkYear(false);
     });
-    dateIn.addEventListener('blur', function () { touched.birthDate = true; checkDate(false); });
-    datePicker.addEventListener('change', function () {
-      dateIn.value = V.isoToDisplay(datePicker.value);
-      touched.birthDate = true;
-      checkDate(true);
+    yearIn.addEventListener('blur', function () { touched.year = true; checkYear(false); });
+    yearSel.addEventListener('change', function () {
+      yearIn.value = yearSel.value;
+      touched.year = true;
+      checkYear(true);
     });
 
     var form = h('form', { class: 'card form-card', novalidate: true },
@@ -379,13 +373,9 @@
       h('div', { class: 'quiz-info' }, 'Bài gồm ' + q.numQuestions + ' câu trắc nghiệm, thời gian ' + q.durationMinutes + ' phút. Đạt khi trả lời đúng từ ' + q.passScore + '/' + q.numQuestions + ' câu.'),
       h('div', { class: 'field' }, h('label', { for: 'name' }, 'Họ và tên'), nameIn, nameErr),
       h('div', { class: 'field' },
-        h('label', { for: 'birthDate' }, 'Ngày tháng năm sinh ', h('span', { class: 'label-hint' }, '(Năm từ ' + V.MIN_YEAR + ' đến ' + V.MAX_YEAR + ')')),
-        h('div', { class: 'date-row' }, dateIn, datePicker),
-        dateErr),
-      h('div', { class: 'field' },
-        h('span', { class: 'label' }, 'Giới tính'),
-        genderGroup,
-        genderErr),
+        h('label', { for: 'birthYear' }, 'Năm sinh ', h('span', { class: 'label-hint' }, '(Từ ' + V.MIN_YEAR + ' đến ' + V.MAX_YEAR + ')')),
+        h('div', { class: 'date-row' }, yearIn, yearSel),
+        yearErr),
       formErr,
       h('div', { class: 'form-actions' },
         h('button', { class: 'btn btn-secondary', type: 'button', onclick: function () { go('#/'); } }, 'Huỷ'),
@@ -394,22 +384,20 @@
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       formErr.textContent = '';
-      var rn = checkName(true), rd = checkDate(true), rg = checkGender(true);
+      var rn = checkName(true), ry = checkYear(true);
       if (!rn.ok) return nameIn.focus();
-      if (!rd.ok) return dateIn.focus();
-      if (!rg.ok) return genderRadios.Nam.focus();
+      if (!ry.ok) return yearIn.focus();
       submitBtn.disabled = true;
       submitBtn.textContent = 'Đang chuẩn bị đề...';
       try {
-        var data = await api('/api/quiz/start', { method: 'POST', body: { name: rn.value, birthDate: rd.value, gender: rg.value } });
-        state.lastUser = { name: rn.value, birthDate: rd.value, gender: rg.value };
+        var data = await api('/api/quiz/start', { method: 'POST', body: { name: rn.value, birthYear: ry.value } });
+        state.lastUser = { name: rn.value, birthYear: ry.value };
         startExam(data);
         go('#/lam-bai');
       } catch (err) {
         if (err.data && err.data.errors) {
           if (err.data.errors.name) show(nameIn, nameErr, { ok: false, message: err.data.errors.name });
-          if (err.data.errors.birthDate) show(dateIn, dateErr, { ok: false, message: err.data.errors.birthDate });
-          if (err.data.errors.gender) { genderErr.textContent = err.data.errors.gender; genderGroup.classList.add('invalid'); }
+          if (err.data.errors.birthYear) show(yearIn, yearErr, { ok: false, message: err.data.errors.birthYear });
         } else formErr.textContent = err.message;
         submitBtn.disabled = false;
         submitBtn.textContent = 'Xác nhận';

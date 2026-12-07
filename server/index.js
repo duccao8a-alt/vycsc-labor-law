@@ -151,14 +151,12 @@ function sessionPayload(s) {
 }
 
 app.post('/api/quiz/start', startLimiter, (req, res) => {
-  const { name, birthDate, gender } = req.body || {};
+  const { name, birthYear } = req.body || {};
   const vn = Validators.validateName(name);
-  const vd = Validators.validateBirthDate(birthDate);
-  const vg = Validators.validateGender(gender);
+  const vy = Validators.validateYear(birthYear);
   const errors = {};
   if (!vn.ok) errors.name = vn.message;
-  if (!vd.ok) errors.birthDate = vd.message;
-  if (!vg.ok) errors.gender = vg.message;
+  if (!vy.ok) errors.birthYear = vy.message;
   if (Object.keys(errors).length) return res.status(422).json({ error: 'Thông tin chưa hợp lệ', errors });
 
   const cfg = db.settings.quiz;
@@ -180,9 +178,7 @@ app.post('/api/quiz/start', startLimiter, (req, res) => {
   const session = {
     id: uid(12),
     name: vn.value,
-    birthDate: vd.value,
-    birthYear: vd.year,
-    gender: vg.value,
+    birthYear: vy.value,
     startedAt: Date.now(),
     durationSec: Math.round(cfg.durationMinutes * 60),
     passScore: Math.min(cfg.passScore, questions.length),
@@ -229,9 +225,7 @@ app.post('/api/quiz/submit', (req, res) => {
     result = {
       id: uid(8),
       name: s.name,
-      birthDate: s.birthDate || '',
       birthYear: s.birthYear,
-      gender: s.gender || '',
       score,
       total,
       passScore: s.passScore,
@@ -259,7 +253,7 @@ app.post('/api/quiz/submit', (req, res) => {
 app.get('/api/leaderboard', (req, res) => {
   const bestByPerson = new Map();
   for (const r of db.results) {
-    const key = parsers.norm(r.name) + '|' + (r.birthDate || r.birthYear || '');
+    const key = parsers.norm(r.name) + '|' + (r.birthYear || '');
     const ratio = r.score / (r.total || 1);
     const cur = bestByPerson.get(key);
     if (!cur) {
@@ -676,9 +670,7 @@ app.get('/api/admin/results/export', requireAdmin, wrap(async (req, res) => {
   ws.columns = [
     { header: 'STT', key: 'i', width: 6 },
     { header: 'Họ và tên', key: 'name', width: 30 },
-    { header: 'Ngày sinh', key: 'birthDate', width: 14 },
-    { header: 'Giới tính', key: 'gender', width: 10 },
-    { header: 'Năm sinh', key: 'birthYear', width: 10 },
+    { header: 'Năm sinh', key: 'birthYear', width: 12 },
     { header: 'Điểm', key: 'score', width: 8 },
     { header: 'Tổng số câu', key: 'total', width: 12 },
     { header: 'Kết quả', key: 'passed', width: 12 },
@@ -686,7 +678,7 @@ app.get('/api/admin/results/export', requireAdmin, wrap(async (req, res) => {
     { header: 'Thời điểm nộp', key: 'at', width: 22 }
   ];
   headerStyle(ws);
-  db.results.forEach((r, i) => ws.addRow({ i: i + 1, name: r.name, birthDate: r.birthDate || (r.birthYear ? String(r.birthYear) : ''), gender: r.gender || '', birthYear: r.birthYear || '', score: r.score, total: r.total, passed: r.passed ? 'Đạt' : 'Chưa đạt', dur: fmtDur(r.durationSec), at: fmtDate(r.submittedAt) }));
+  db.results.forEach((r, i) => ws.addRow({ i: i + 1, name: r.name, birthYear: r.birthYear || '', score: r.score, total: r.total, passed: r.passed ? 'Đạt' : 'Chưa đạt', dur: fmtDur(r.durationSec), at: fmtDate(r.submittedAt) }));
   await sendWorkbook(res, wb, 'Ket-qua-bai-kiem-tra.xlsx');
 }));
 app.delete('/api/admin/results/:id', requireAdmin, (req, res) => {

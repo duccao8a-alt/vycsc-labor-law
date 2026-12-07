@@ -103,10 +103,10 @@
       var q = UI.foldChars(search.value.trim());
       clear(tbody);
       var list = rows.filter(function (x) { return !q || UI.foldChars(x.name).indexOf(q) !== -1; });
-      if (!list.length) tbody.appendChild(h('tr', null, h('td', { colspan: '9', style: { textAlign: 'center', color: '#5b6678' } }, 'Chưa có kết quả nào')));
+      if (!list.length) tbody.appendChild(h('tr', null, h('td', { colspan: '8', style: { textAlign: 'center', color: '#5b6678' } }, 'Chưa có kết quả nào')));
       list.slice(0, 500).forEach(function (x, i) {
         tbody.appendChild(h('tr', null,
-          h('td', { class: 'num' }, String(i + 1)), h('td', null, x.name), h('td', { class: 'num' }, x.birthDate || x.birthYear || ''), h('td', { class: 'num' }, x.gender || ''),
+          h('td', { class: 'num' }, String(i + 1)), h('td', null, x.name), h('td', { class: 'num' }, x.birthYear || ''),
           h('td', { class: 'num' }, x.score + '/' + x.total),
           h('td', { class: 'num' }, h('span', { class: 'pill ' + (x.passed ? 'ok' : 'no') }, x.passed ? 'Đạt' : 'Chưa đạt')),
           h('td', { class: 'num' }, UI.fmtDuration(x.durationSec)), h('td', null, fmtDate(x.submittedAt)),
@@ -133,7 +133,7 @@
             if (await confirmDanger('Xoá toàn bộ kết quả?', 'Toàn bộ ' + rows.length + ' kết quả sẽ bị xoá và không thể khôi phục. Hãy xuất Excel trước nếu cần lưu.', 'Xoá tất cả')) { await api('/api/admin/results/delete-all', { method: 'POST' }); render(); }
           } }, 'Xoá tất cả')),
         h('div', { class: 'a-table-wrap' }, h('table', { class: 'a-table' },
-          h('thead', null, h('tr', null, ['STT', 'Họ và tên', 'Ngày sinh', 'Giới tính', 'Điểm', 'Kết quả', 'Thời gian', 'Nộp lúc', ''].map(function (t) { return h('th', null, t); }))), tbody))));
+          h('thead', null, h('tr', null, ['STT', 'Họ và tên', 'Năm sinh', 'Điểm', 'Kết quả', 'Thời gian', 'Nộp lúc', ''].map(function (t) { return h('th', null, t); }))), tbody))));
     draw();
     return node;
   }
