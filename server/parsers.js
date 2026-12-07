@@ -1,0 +1,515 @@
+﻿'use strict';
+/**
+ * Đọc nội dung từ file tải lên: Word (.docx), PDF, Excel (.xlsx), CSV, TXT, JSON.
+ * - parseLawFile: file văn bản luật -> các mục (chương/phần) và điều.
+ * - parseQuestionFile: file câu hỏi -> danh sách câu trắc nghiệm A/B/C.
+ */
+const path = require('path');
+const mammoth = require('mammoth');
+const pdfParse = require('pdf-parse/lib/pdf-parse.js');
+const ExcelJS = require('exceljs');
+const { uid } = require('./store');
+
+class UserError extends Error {}
+UserError.prototype.isUser = true;
+const friendly = (ext) => (e) => {
+  if (e && e.isUser) throw e;
+  if (e instanceof SyntaxError) throw new UserError('File JSON không hợp lệ: ' + e.message);
+  throw new UserError('Không đọc được file. File có thể bị hỏng hoặc sai định dạng (' + (ext || 'không rõ') + ').');
+};
+
+const norm = (s) =>
+  String(s == null ? '' : s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const clean = (s) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim();
+const stripBom = (s) => s.replace(/^\uFEFF/, '');
+
+/* ------------------------------------------------------------------ */
+/* Đọc file thành văn bản / bảng                                        */
+/* ------------------------------------------------------------------ */
+
+function extOf(name) {
+  return path.extname(String(name || '')).toLowerCase();
+}
+
+function decodeFileName(name) {
+  // multer đọc tên file theo latin1, đổi lại sang UTF-8 để giữ dấu tiếng Việt
+  try { return Buffer.from(name, 'latin1').toString('utf8'); } catch (_) { return name; }
+}
+
+async function fileToText(file) {
+  const ext = extOf(file.originalname);
+  if (ext === '.docx') {
+    const r = await mammoth.extractRawText({ buffer: file.buffer });
+    return r.value;
+  }
+  if (ext === '.pdf') {
+    const r = await pdfParse(file.buffer);
+    return joinPdfLines(r.text);
+  }
+  if (ext === '.txt' || ext === '.md') {
+    return stripBom(file.buffer.toString('utf8'));
+  }
+  if (ext === '.doc') {
+    throw new UserError('Chưa đọc được file .doc cũ. Vui lòng mở bằng Word, chọn "Lưu thành" và lưu lại dạng .docx rồi tải lên.');
+  }
+  throw new UserError('Định dạng file không được hỗ trợ: ' + (ext || '(không có đuôi)'));
+}
+
+const STRUCT_LINE = /^(Điều|ĐIỀU|Chương|CHƯƠNG|Mục|MỤC|Phần|PHẦN|Câu|CÂU)\s+[\dIVXLC]+|^(\d+|[a-zđ])[.)]\s|^[-•–]\s/;
+
+// PDF thường ngắt dòng giữa câu: nối lại các dòng thuộc cùng một đoạn.
+function joinPdfLines(text) {
+  const lines = text.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    const prev = out[out.length - 1];
+    if (prev && !/[.:;!?]$/.test(prev) && !STRUCT_LINE.test(line) && !/^\d+$/.test(line) && prev.length > 60) {
+      out[out.length - 1] = prev + ' ' + line;
+    } else {
+      out.push(line);
+    }
+  }
+  return out.join('\n');
+}
+
+function parseCsv(text) {
+  text = stripBom(text);
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  for (const ch of first) if (counts[ch] !== undefined) counts[ch]++;
+  const delim = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const rows = [];
+  let row = [], cell = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') inQ = false;
+      else cell += c;
+    } else if (c === '"') inQ = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = '';
+      rows.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
+async function fileToRows(file) {
+  const ext = extOf(file.originalname);
+  if (ext === '.csv') return parseCsv(file.buffer.toString('utf8'));
+  if (ext === '.xlsx') {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(file.buffer);
+    let best = null;
+    wb.eachSheet((ws) => { if (!best || ws.actualRowCount > best.actualRowCount) best = ws; });
+    if (!best) return [];
+    const rows = [];
+    best.eachRow({ includeEmpty: false }, (r) => {
+      const arr = [];
+      for (let i = 1; i <= r.cellCount; i++) arr.push(r.getCell(i).text || '');
+      rows.push(arr);
+    });
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+  }
+  if (ext === '.xls') {
+    throw new UserError('Chưa đọc được file .xls cũ. Vui lòng mở bằng Excel, chọn "Lưu thành" và lưu dạng .xlsx rồi tải lên.');
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* VĂN BẢN LUẬT                                                         */
+/* ------------------------------------------------------------------ */
+
+const CHAPTER_RE = /^(CHƯƠNG|Chương|PHẦN|Phần|MỤC|Mục)\s+([IVXLCDM]+|\d+)\b\s*[.:\-–]?\s*(.*)$/;
+const ARTICLE_STRICT = /^(Điều|ĐIỀU)\s+(\d+[a-z]?)\s*[.:\-–]\s*(.*)$/;
+const ARTICLE_LOOSE = /^(Điều|ĐIỀU)\s+(\d+[a-z]?)\s+(\p{Lu}.{0,150})$/u;
+
+function isMostlyUpper(s) {
+  const letters = s.replace(/[^\p{L}]/gu, '');
+  return letters.length > 2 && letters === letters.toUpperCase();
+}
+
+function parseLawText(text, fallbackTitle) {
+  const lines = text
+    .replace(/\r/g, '')
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  const sections = [];
+  let curSec = null;
+  let curArt = null;
+
+  const newSection = (title) => {
+    curSec = { id: uid(4), title, articles: [] };
+    sections.push(curSec);
+    curArt = null;
+    return curSec;
+  };
+  const newArticle = (title) => {
+    if (!curSec) newSection('Nội dung chính');
+    curArt = { id: uid(4), title, content: '' };
+    curSec.articles.push(curArt);
+  };
+  const addText = (line) => {
+    if (!curArt) newArticle('Phần mở đầu');
+    curArt.content += (curArt.content ? '\n' : '') + line;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let m = CHAPTER_RE.exec(line);
+    if (m && line.length < 200) {
+      let title = line;
+      if (!m[3] && lines[i + 1] && isMostlyUpper(lines[i + 1]) && !ARTICLE_STRICT.test(lines[i + 1]) && lines[i + 1].length < 150) {
+        title = line + '. ' + lines[i + 1];
+        i++;
+      }
+      newSection(title);
+      continue;
+    }
+    m = ARTICLE_STRICT.exec(line) || ARTICLE_LOOSE.exec(line);
+    if (m) {
+      newArticle('Điều ' + m[2] + (m[3] ? '. ' + m[3] : ''));
+      continue;
+    }
+    addText(line);
+  }
+
+  // Bỏ phần mở đầu quá ngắn (tiêu đề, quốc hiệu...) nếu sau đó đã có điều khoản
+  const hasArticles = sections.some((s) => s.articles.some((a) => /^Điều /.test(a.title)));
+  if (hasArticles) {
+    const first = sections[0];
+    if (first && first.articles.length && first.articles[0].title === 'Phần mở đầu') {
+      const pre = first.articles[0];
+      if (pre.content.length < 400 && !/^Điều /.test(pre.title)) {
+        first.articles.shift();
+        if (!first.articles.length) sections.shift();
+      } else {
+        pre.title = 'Phần mở đầu';
+      }
+    }
+  }
+
+  // Không tìm thấy "Điều": thử tách theo tiêu đề đánh số (1., 2., I., II....)
+  if (!hasArticles && sections.length <= 1) {
+    const headingRe = /^((?:[IVX]+|\d+)[.)])\s+(\S.{0,120})$/;
+    const only = [];
+    let art = null;
+    for (const line of lines) {
+      const hm = headingRe.exec(line);
+      if (hm && (isMostlyUpper(hm[2]) || !/[.;,:]$/.test(hm[2]))) {
+        art = { id: uid(4), title: line, content: '' };
+        only.push(art);
+      } else {
+        if (!art) { art = { id: uid(4), title: 'Phần mở đầu', content: '' }; only.push(art); }
+        art.content += (art.content ? '\n' : '') + line;
+      }
+    }
+    if (only.length > 1) {
+      return [{ id: uid(4), title: fallbackTitle || 'Nội dung chính', articles: only }];
+    }
+  }
+
+  const result = sections.filter((s) => s.articles.length);
+  if (!result.length) throw new UserError('File không có nội dung văn bản để đọc.');
+  return result;
+}
+
+/* ---- JSON (định dạng nội dung đã soạn sẵn) ---- */
+
+const pick = (o, keys) => {
+  for (const k of keys) if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k];
+  return undefined;
+};
+
+function valueToLines(v) {
+  if (v == null || v === '') return [];
+  if (Array.isArray(v)) {
+    if (v.length && typeof v[0] === 'object' && !Array.isArray(v[0])) {
+      const keys = Object.keys(v[0]);
+      const out = ['| ' + keys.join(' | ') + ' |'];
+      for (const r of v) out.push('| ' + keys.map((k) => clean(typeof r[k] === 'object' ? JSON.stringify(r[k]) : r[k])).join(' | ') + ' |');
+      return out;
+    }
+    if (v.length && Array.isArray(v[0])) return v.map((r) => '| ' + r.map(clean).join(' | ') + ' |');
+    return v.map((x) => '- ' + clean(x));
+  }
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `- ${k}: ${typeof x === 'object' ? JSON.stringify(x) : clean(x)}`);
+  return String(v).split('\n').map((s) => s.trim()).filter(Boolean);
+}
+
+function jsonItemToArticle(it, idx) {
+  if (typeof it === 'string') return { id: uid(4), title: 'Mục ' + (idx + 1), content: it };
+  const num = pick(it, ['so', 'stt', 'so_cau', 'so_thu_tu']);
+  const q = pick(it, ['cau_hoi', 'hoi', 'tieu_de', 'ten', 'title', 'question']);
+  const title = (num !== undefined && q ? `Câu ${num}. ` : '') + (q || pick(it, ['ten']) || 'Mục ' + (idx + 1));
+  const lines = [];
+  lines.push(...valueToLines(pick(it, ['tra_loi', 'noi_dung', 'content', 'answer', 'mo_ta'])));
+  const bang = pick(it, ['bang', 'table']);
+  if (bang) lines.push(...valueToLines(bang));
+  const ct = pick(it, ['chi_tiet', 'details']);
+  if (ct) lines.push(...valueToLines(Array.isArray(ct) ? ct : [ct]));
+  if (it.chi_nguoi_lao_dong === true) lines.push('(Dành cho người lao động ký hợp đồng lao động)');
+  const cc = pick(it, ['can_cu', 'căn_cứ']);
+  if (cc) lines.push('Căn cứ: ' + cc);
+  return { id: uid(4), title: clean(title), content: lines.join('\n') };
+}
+
+function parseLawJson(obj, fallbackTitle) {
+  // Định dạng xuất của chính trang web này
+  if (obj && Array.isArray(obj.sections)) {
+    return obj.sections.map((s) => ({
+      id: uid(4),
+      title: clean(s.title || 'Mục'),
+      articles: (s.articles || []).map((a) => ({ id: uid(4), title: clean(a.title || 'Điều'), content: String(a.content || '') }))
+    }));
+  }
+  const sections = [];
+  const parts = Array.isArray(obj) ? obj : pick(obj, ['phan', 'phần', 'parts', 'chapters', 'chuong']) || [];
+  for (const p of parts) {
+    const title = clean(pick(p, ['tieu_de', 'ten', 'title', 'ten_phan']) || 'Phần ' + (sections.length + 1));
+    const items = pick(p, ['cau_hoi', 'cac_cau', 'cau', 'items', 'questions', 'muc', 'dieu', 'articles']) || [];
+    const arts = (Array.isArray(items) ? items : []).map(jsonItemToArticle);
+    const gn = pick(p, ['ghi_nho', 'note']);
+    if (gn) arts.push({ id: uid(4), title: 'Ghi nhớ', content: valueToLines(gn).join('\n') });
+    if (arts.length) sections.push({ id: uid(4), title, articles: arts });
+  }
+  if (!Array.isArray(obj) && obj) {
+    const extras = [
+      [['cau_hay_hoi'], 'Những câu hay hỏi nhất'],
+      [['tra_nhanh'], 'Tra nhanh'],
+      [['muc_ky_luat'], 'Các mức kỷ luật']
+    ];
+    for (const [keys, title] of extras) {
+      const v = pick(obj, keys);
+      if (v) sections.push({ id: uid(4), title, articles: [{ id: uid(4), title, content: valueToLines(v).join('\n') }] });
+    }
+  }
+  if (!sections.length) throw new UserError('File JSON không đúng cấu trúc nội dung (không tìm thấy các phần/câu).');
+  return sections;
+}
+
+async function parseLawFile(file, title) {
+  const ext = extOf(file.originalname);
+  try {
+    return await parseLawFileInner(file, title, ext);
+  } catch (e) { friendly(ext)(e); }
+}
+
+async function parseLawFileInner(file, title, ext) {
+  const baseTitle = title || path.basename(file.originalname, ext);
+  if (ext === '.json') {
+    const obj = JSON.parse(stripBom(file.buffer.toString('utf8')));
+    return { title: baseTitle, sections: parseLawJson(obj, baseTitle) };
+  }
+  const text = await fileToText(file);
+  if (!text.trim()) throw new UserError('Không đọc được chữ trong file này (nếu là PDF dạng ảnh scan thì cần chuyển sang file có chữ).');
+  return { title: baseTitle, sections: parseLawText(text, baseTitle) };
+}
+
+/* ------------------------------------------------------------------ */
+/* NGÂN HÀNG CÂU HỎI                                                    */
+/* ------------------------------------------------------------------ */
+
+const LETTERS = ['A', 'B', 'C'];
+
+function correctFromToken(tok, options) {
+  const t = clean(tok);
+  if (!t) return -1;
+  const mm = /^([A-Ca-c])\b/.exec(t);
+  if (mm && (t.length === 1 || /^[A-Ca-c][\s.):\-]/.test(t))) return 'ABC'.indexOf(mm[1].toUpperCase());
+  if (/^[1-3]$/.test(t)) return +t - 1;
+  const idx = options.findIndex((o) => norm(o) === norm(t));
+  return idx;
+}
+
+function makeQuestion({ text, options, correctToken, correct, explanation, reference }, trim) {
+  text = clean(text);
+  options = (options || []).map(clean).filter((o) => o !== '');
+  if (!text) return { error: 'Thiếu nội dung câu hỏi' };
+  let ci = correct !== undefined ? correct : correctFromToken(correctToken, options);
+  if (options.length < 3) return { error: 'Cần đủ 3 đáp án A, B, C' };
+  if (options.length > 3) {
+    if (!trim) return { error: 'Có hơn 3 đáp án (chỉ hỗ trợ A, B, C). Có thể bật tuỳ chọn "rút gọn còn 3 đáp án"' };
+    if (ci < 0 || ci >= options.length) return { error: 'Không xác định được đáp án đúng' };
+    const wrong = options.filter((_, i) => i !== ci).slice(0, 2);
+    const rightText = options[ci];
+    options = [rightText, ...wrong];
+    ci = 0;
+  }
+  if (ci < 0 || ci > 2) return { error: 'Không xác định được đáp án đúng (cần ghi A, B hoặc C)' };
+  return {
+    q: {
+      id: uid(6),
+      text,
+      options,
+      correct: ci,
+      explanation: clean(explanation),
+      reference: clean(reference)
+    }
+  };
+}
+
+function headerMap(row) {
+  const map = {};
+  row.forEach((h, i) => {
+    const n = norm(h);
+    if (!n) return;
+    if (map.correct === undefined && /^(dap an dung|dap an chinh xac|dap an dung nhat|dap an|correct|answer|key|dung)$/.test(n)) map.correct = i;
+    else if (/^(cau hoi|noi dung|noi dung cau hoi|question|cau|de bai)$/.test(n)) map.text = i;
+    else if (/(^|\s)a$/.test(n)) map.a = i;
+    else if (/(^|\s)b$/.test(n)) map.b = i;
+    else if (/(^|\s)c$/.test(n)) map.c = i;
+    else if (/giai thich|explanation|ghi chu|loi giai/.test(n)) map.explanation = i;
+    else if (/can cu|tham chieu|nguon|reference|dieu/.test(n)) map.reference = i;
+    else if (/^(stt|tt|so thu tu|#)$/.test(n)) map.stt = i;
+  });
+  return map;
+}
+
+function questionsFromRows(rows, trim) {
+  const questions = [], errors = [];
+  if (!rows.length) return { questions, errors: [{ row: 0, message: 'File không có dữ liệu' }] };
+  let map = headerMap(rows[0]);
+  let start = 0;
+  const hasHeader = map.text !== undefined && map.a !== undefined && map.b !== undefined && map.c !== undefined;
+  if (hasHeader) start = 1;
+  else {
+    // Không có dòng tiêu đề: thứ tự cột mặc định Câu hỏi | A | B | C | Đáp án đúng | Giải thích | Căn cứ
+    map = { text: 0, a: 1, b: 2, c: 3, correct: 4, explanation: 5, reference: 6 };
+    // Nếu cột đầu là số thứ tự thì dịch sang phải
+    if (rows[0] && /^\d+$/.test(clean(rows[0][0])) && rows[0].length >= 6) {
+      map = { text: 1, a: 2, b: 3, c: 4, correct: 5, explanation: 6, reference: 7 };
+    }
+  }
+  for (let i = start; i < rows.length; i++) {
+    const r = rows[i];
+    const get = (k) => (map[k] === undefined ? '' : r[map[k]]);
+    const res = makeQuestion(
+      { text: get('text'), options: [get('a'), get('b'), get('c')], correctToken: get('correct'), explanation: get('explanation'), reference: get('reference') },
+      trim
+    );
+    if (res.error) errors.push({ row: i + 1, message: res.error, preview: clean(get('text')).slice(0, 60) });
+    else questions.push(res.q);
+  }
+  return { questions, errors };
+}
+
+function questionsFromText(text, trim) {
+  const lines = text.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const blocks = [];
+  let cur = null;
+  const qStart = /^(?:Câu|CÂU|Question)?\s*(\d+)\s*[.):]\s*(.+)$/;
+  const optRe = /^(\*?)\s*([A-Da-d])\s*[.)]\s*(.*)$/;
+  const ansRe = /^(?:Đáp án(?: đúng)?|ĐÁP ÁN(?: ĐÚNG)?|Đ\/A|Answer|Key)\s*[:\-]?\s*([A-Da-d])\b/i;
+  const expRe = /^(?:Giải thích|GIẢI THÍCH|Lời giải)\s*[:\-]\s*(.*)$/i;
+  const refRe = /^(?:Căn cứ|CĂN CỨ|Tham chiếu|Nguồn)\s*[:\-]\s*(.*)$/i;
+  let field = 'text';
+  for (const line of lines) {
+    let m;
+    if ((m = ansRe.exec(line)) && cur) { cur.correctToken = m[1]; field = 'done'; continue; }
+    if ((m = expRe.exec(line)) && cur) { cur.explanation = m[1]; field = 'explanation'; continue; }
+    if ((m = refRe.exec(line)) && cur) { cur.reference = m[1]; field = 'reference'; continue; }
+    if ((m = qStart.exec(line))) {
+      // Dòng bắt đầu bằng "1." chỉ coi là câu mới nếu câu hiện tại đã có đáp án hoặc chưa có câu nào
+      if (!cur || cur.options.length >= 2 || field === 'done') {
+        cur = { text: m[2], options: [], correctToken: '', explanation: '', reference: '' };
+        blocks.push(cur);
+        field = 'text';
+        continue;
+      }
+    }
+    if ((m = optRe.exec(line)) && cur) {
+      const letter = m[2].toUpperCase();
+      if (letter.charCodeAt(0) - 65 === cur.options.length) {
+        cur.options.push(m[3]);
+        if (m[1] === '*') cur.correctToken = letter;
+        field = 'option';
+        continue;
+      }
+    }
+    if (!cur) continue;
+    if (field === 'text') cur.text += ' ' + line;
+    else if (field === 'option') cur.options[cur.options.length - 1] += ' ' + line;
+    else if (field === 'explanation') cur.explanation += ' ' + line;
+    else if (field === 'reference') cur.reference += ' ' + line;
+  }
+  const questions = [], errors = [];
+  blocks.forEach((b, i) => {
+    const res = makeQuestion(b, trim);
+    if (res.error) errors.push({ row: i + 1, message: res.error, preview: clean(b.text).slice(0, 60) });
+    else questions.push(res.q);
+  });
+  if (!blocks.length) errors.push({ row: 0, message: 'Không nhận ra câu hỏi nào. Mỗi câu cần bắt đầu bằng "Câu 1." (hoặc "1."), các đáp án "A.", "B.", "C." và dòng "Đáp án: B".' });
+  return { questions, errors };
+}
+
+function questionsFromJson(obj, trim) {
+  const arr = Array.isArray(obj) ? obj : pick(obj, ['cau_hoi', 'questions', 'ngan_hang', 'data', 'items']) || [];
+  const questions = [], errors = [];
+  arr.forEach((it, i) => {
+    let options = pick(it, ['phuong_an', 'lua_chon', 'options', 'dap_an', 'choices']);
+    if (!Array.isArray(options)) options = [it.A ?? it.a, it.B ?? it.b, it.C ?? it.c, it.D ?? it.d].filter((x) => x !== undefined);
+    const rawCorrect = pick(it, ['dap_an_dung', 'correct', 'dap_an_chinh_xac', 'answer']);
+    let correct;
+    if (typeof rawCorrect === 'number') correct = rawCorrect >= 0 && rawCorrect < options.length && Array.isArray(pick(it, ['phuong_an', 'lua_chon', 'options', 'choices', 'dap_an'])) ? rawCorrect : rawCorrect - 1;
+    const ref = pick(it, ['can_cu', 'reference', 'tham_chieu']) ||
+      (it.cau_so_tay ? `Câu ${it.cau_so_tay}${it.trang_so_tay ? ', trang ' + it.trang_so_tay : ''}` : '');
+    const res = makeQuestion(
+      {
+        text: pick(it, ['cau_hoi', 'question', 'noi_dung', 'text']),
+        options,
+        correct,
+        correctToken: typeof rawCorrect === 'string' ? rawCorrect : '',
+        explanation: pick(it, ['giai_thich', 'explanation']),
+        reference: ref
+      },
+      trim
+    );
+    if (res.error) errors.push({ row: i + 1, message: res.error, preview: clean(pick(it, ['cau_hoi', 'question', 'text']) || '').slice(0, 60) });
+    else questions.push(res.q);
+  });
+  if (!arr.length) errors.push({ row: 0, message: 'File JSON không có câu hỏi nào' });
+  return { questions, errors };
+}
+
+async function parseQuestionFile(file, trim) {
+  const ext = extOf(file.originalname);
+  try {
+    return await parseQuestionFileInner(file, trim, ext);
+  } catch (e) { friendly(ext)(e); }
+}
+
+async function parseQuestionFileInner(file, trim, ext) {
+  if (ext === '.json') return questionsFromJson(JSON.parse(stripBom(file.buffer.toString('utf8'))), trim);
+  const rows = await fileToRows(file);
+  if (rows) return questionsFromRows(rows, trim);
+  const text = await fileToText(file);
+  return questionsFromText(text, trim);
+}
+
+module.exports = {
+  parseLawFile,
+  parseLawText,
+  parseQuestionFile,
+  questionsFromText,
+  makeQuestion,
+  decodeFileName,
+  norm,
+  clean
+};
+
