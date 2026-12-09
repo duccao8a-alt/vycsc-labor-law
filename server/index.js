@@ -8,7 +8,7 @@ const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const ExcelJS = require('exceljs');
 
-const { db, save, saveSync, uid, UPLOAD_DIR, DATA_DIR, DEFAULT_SETTINGS, ready, storageMode } = require('./store');
+const { db, save, saveSync, saveAndSync, uid, UPLOAD_DIR, DATA_DIR, DEFAULT_SETTINGS, ready, storageMode, markCloudReadyForRestore } = require('./store');
 const Validators = require('../public/js/validators.js');
 const parsers = require('./parsers');
 const questionGenerator = require('./question-generator');
@@ -165,7 +165,8 @@ app.post('/api/quiz/start', startLimiter, (req, res) => {
 
   const pool = shuffle(db.questions).slice(0, Math.min(cfg.numQuestions, db.questions.length));
   const questions = pool.map((q) => {
-    const order = shuffle([0, 1, 2]);
+    const indices = Array.from({ length: q.options.length }, (_, i) => i);
+    const order = shuffle(indices);
     return {
       qid: q.id,
       text: q.text,
@@ -198,7 +199,7 @@ app.get('/api/quiz/resume/:id', (req, res) => {
   res.json(sessionPayload(s));
 });
 
-app.post('/api/quiz/submit', (req, res) => {
+app.post('/api/quiz/submit', wrap(async (req, res) => {
   const { sessionId, answers } = req.body || {};
   const s = db.sessions[sessionId];
   if (!s) return fail(res, 'Phiên làm bài không tồn tại hoặc đã hết hạn', 404);
@@ -206,7 +207,7 @@ app.post('/api/quiz/submit', (req, res) => {
   const total = s.questions.length;
   const ans = Array.isArray(answers) ? answers : [];
   const review = s.questions.map((q, i) => {
-    const chosen = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] <= 2 ? ans[i] : null;
+    const chosen = Number.isInteger(ans[i]) && ans[i] >= 0 && ans[i] < q.options.length ? ans[i] : null;
     return {
       no: i + 1,
       text: q.text,
@@ -237,7 +238,7 @@ app.post('/api/quiz/submit', (req, res) => {
     db.results.push(result);
     s.resultId = result.id;
     s.answers = ans;
-    save();
+    await saveAndSync();
   }
   res.json({
     score: result.score,
@@ -248,7 +249,7 @@ app.post('/api/quiz/submit', (req, res) => {
     name: result.name,
     review
   });
-});
+}));
 
 app.get('/api/leaderboard', (req, res) => {
   const bestByPerson = new Map();
@@ -322,17 +323,17 @@ app.get('/api/admin/me', requireAdmin, (req, res) => res.json({
   isRender: !!process.env.RENDER
 }));
 
-app.put('/api/admin/password', requireAdmin, (req, res) => {
+app.put('/api/admin/password', requireAdmin, wrap(async (req, res) => {
   const { current, next, username } = req.body || {};
   if (!bcrypt.compareSync(String(current || ''), db.admin.hash)) return fail(res, 'Mật khẩu hiện tại không đúng');
   if (!next || String(next).length < 8) return fail(res, 'Mật khẩu mới cần tối thiểu 8 ký tự');
   db.admin.hash = bcrypt.hashSync(String(next), 10);
   db.admin.mustChange = false;
   if (username && /^[A-Za-z0-9_.-]{3,30}$/.test(username)) db.admin.username = username;
-  saveSync();
+  await saveAndSync();
   setAdminCookie(req, res);
   res.json({ ok: true });
-});
+}));
 
 /* ------------------------------------------------------------------ */
 /* Quản trị: cài đặt giao diện                                          */
@@ -343,7 +344,7 @@ const TEXT_FIELDS = {
 };
 app.get('/api/admin/settings', requireAdmin, (req, res) => res.json({ settings: db.settings, defaults: DEFAULT_SETTINGS, questionCount: db.questions.length }));
 
-app.put('/api/admin/settings', requireAdmin, (req, res) => {
+app.put('/api/admin/settings', requireAdmin, wrap(async (req, res) => {
   const b = req.body || {};
   const s = db.settings;
   for (const [k, max] of Object.entries(TEXT_FIELDS)) {
@@ -363,9 +364,9 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     s.quiz.shuffleQuestions = true;
     s.quiz.shuffleOptions = true;
   }
-  save();
+  await saveAndSync();
   res.json({ ok: true, settings: s });
-});
+}));
 
 const IMG_TYPES = {
   png: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
@@ -381,7 +382,7 @@ function removeUpload(url) {
   fs.unlink(f, () => {});
   if (db.images && db.images[base]) delete db.images[base];
 }
-app.post('/api/admin/image/:kind', requireAdmin, imgUpload.single('file'), (req, res) => {
+app.post('/api/admin/image/:kind', requireAdmin, imgUpload.single('file'), wrap(async (req, res) => {
   const kind = req.params.kind;
   if (kind !== 'logo' && kind !== 'heroImage') return fail(res, 'Loại ảnh không hợp lệ');
   if (!req.file) return fail(res, 'Chưa chọn ảnh');
@@ -397,17 +398,17 @@ app.post('/api/admin/image/:kind', requireAdmin, imgUpload.single('file'), (req,
   db.images[name] = { mime: IMG_MIMES[type] || 'application/octet-stream', data: buf.toString('base64') };
   removeUpload(db.settings[kind]);
   db.settings[kind] = '/uploads/' + name;
-  save();
+  await saveAndSync();
   res.json({ ok: true, url: db.settings[kind] });
-});
-app.delete('/api/admin/image/:kind', requireAdmin, (req, res) => {
+}));
+app.delete('/api/admin/image/:kind', requireAdmin, wrap(async (req, res) => {
   const kind = req.params.kind;
   if (kind !== 'logo' && kind !== 'heroImage') return fail(res, 'Loại ảnh không hợp lệ');
   removeUpload(db.settings[kind]);
   db.settings[kind] = '';
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
+}));
 
 /* ------------------------------------------------------------------ */
 /* Quản trị: văn bản luật                                               */
@@ -421,7 +422,7 @@ app.post('/api/admin/laws/upload', requireAdmin, docUpload.single('file'), wrap(
   const parsed = await parsers.parseLawFile(req.file, title);
   const law = { id: uid(5), title: parsed.title, fileName: req.file.originalname, uploadedAt: new Date().toISOString(), sections: parsed.sections };
   db.laws.push(law);
-  save();
+  await saveAndSync();
   res.json({ ok: true, law, sections: law.sections.length, articles: law.sections.reduce((n, s) => n + s.articles.length, 0) });
 }));
 
@@ -431,11 +432,11 @@ app.post('/api/admin/laws/text', requireAdmin, wrap(async (req, res) => {
   const t = String(title || '').trim() || 'Văn bản mới';
   const law = { id: uid(5), title: t.slice(0, 200), fileName: '', uploadedAt: new Date().toISOString(), sections: parsers.parseLawText(String(text), t) };
   db.laws.push(law);
-  save();
+  await saveAndSync();
   res.json({ ok: true, law });
 }));
 
-app.put('/api/admin/laws/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/laws/:id', requireAdmin, wrap(async (req, res) => {
   const law = db.laws.find((l) => l.id === req.params.id);
   if (!law) return fail(res, 'Không tìm thấy văn bản', 404);
   const b = req.body || {};
@@ -451,25 +452,25 @@ app.put('/api/admin/laws/:id', requireAdmin, (req, res) => {
           .map((a) => ({ id: a.id || uid(4), title: String(a.title).trim().slice(0, 400), content: String(a.content || '') }))
       }));
   }
-  save();
+  await saveAndSync();
   res.json({ ok: true, law });
-});
+}));
 
-app.put('/api/admin/laws-order', requireAdmin, (req, res) => {
+app.put('/api/admin/laws-order', requireAdmin, wrap(async (req, res) => {
   const ids = (req.body && req.body.ids) || [];
   if (!Array.isArray(ids)) return fail(res, 'Dữ liệu không hợp lệ');
   db.laws.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
+}));
 
-app.delete('/api/admin/laws/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/laws/:id', requireAdmin, wrap(async (req, res) => {
   const i = db.laws.findIndex((l) => l.id === req.params.id);
   if (i < 0) return fail(res, 'Không tìm thấy văn bản', 404);
   db.laws.splice(i, 1);
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
+}));
 
 /* ------------------------------------------------------------------ */
 /* Quản trị: ngân hàng câu hỏi                                          */
@@ -481,38 +482,38 @@ function cleanQuestionBody(b) {
   const res = parsers.makeQuestion({ text: b.text, options, correct: Number.isInteger(b.correct) ? b.correct : -1, explanation: b.explanation, reference: b.reference }, false);
   return res;
 }
-app.post('/api/admin/questions', requireAdmin, (req, res) => {
+app.post('/api/admin/questions', requireAdmin, wrap(async (req, res) => {
   const r = cleanQuestionBody(req.body || {});
   if (r.error) return fail(res, r.error);
   db.questions.push(r.q);
-  save();
+  await saveAndSync();
   res.json({ ok: true, question: r.q });
-});
-app.put('/api/admin/questions/:id', requireAdmin, (req, res) => {
+}));
+app.put('/api/admin/questions/:id', requireAdmin, wrap(async (req, res) => {
   const i = db.questions.findIndex((q) => q.id === req.params.id);
   if (i < 0) return fail(res, 'Không tìm thấy câu hỏi', 404);
   const r = cleanQuestionBody(req.body || {});
   if (r.error) return fail(res, r.error);
   r.q.id = req.params.id;
   db.questions[i] = r.q;
-  save();
+  await saveAndSync();
   res.json({ ok: true, question: r.q });
-});
-app.delete('/api/admin/questions/:id', requireAdmin, (req, res) => {
+}));
+app.delete('/api/admin/questions/:id', requireAdmin, wrap(async (req, res) => {
   const i = db.questions.findIndex((q) => q.id === req.params.id);
   if (i < 0) return fail(res, 'Không tìm thấy câu hỏi', 404);
   db.questions.splice(i, 1);
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
-app.post('/api/admin/questions/delete-all', requireAdmin, (req, res) => {
+}));
+app.post('/api/admin/questions/delete-all', requireAdmin, wrap(async (req, res) => {
   db.questions.length = 0;
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
+}));
 
 const qKey = (q) => parsers.norm(q.text);
-function importQuestions(parsed, mode) {
+async function importQuestions(parsed, mode) {
   let list = parsed.questions;
   let duplicates = 0;
   if (mode === 'replace') {
@@ -526,7 +527,7 @@ function importQuestions(parsed, mode) {
     added.push(q);
   }
   db.questions.push(...added);
-  save();
+  await saveAndSync();
   return { added: added.length, duplicates, errors: parsed.errors, total: db.questions.length };
 }
 
@@ -537,19 +538,20 @@ app.post('/api/admin/questions/upload', requireAdmin, docUpload.single('file'), 
   const parsed = await parsers.parseQuestionFile(req.file, trim);
   if (!parsed.questions.length) return res.status(422).json({ error: 'Không đọc được câu hỏi hợp lệ nào từ file', errors: parsed.errors });
   const mode = req.body.mode === 'replace' ? 'replace' : 'append';
-  res.json({ ok: true, ...importQuestions(parsed, mode) });
+  res.json({ ok: true, ...(await importQuestions(parsed, mode)) });
 }));
 
 app.post('/api/admin/questions/paste', requireAdmin, wrap(async (req, res) => {
   const text = String((req.body && req.body.text) || '');
   const parsed = parsers.questionsFromText(text, !!(req.body && req.body.trim));
   if (!parsed.questions.length) return res.status(422).json({ error: 'Không đọc được câu hỏi hợp lệ nào', errors: parsed.errors });
-  res.json({ ok: true, ...importQuestions(parsed, req.body.mode === 'replace' ? 'replace' : 'append') });
+  res.json({ ok: true, ...(await importQuestions(parsed, req.body.mode === 'replace' ? 'replace' : 'append')) });
 }));
 
 app.post('/api/admin/questions/generate', requireAdmin, docUpload.single('file'), wrap(async (req, res) => {
   const b = req.body || {};
-  const count = Math.min(50, Math.max(1, parseInt(b.count || '10', 10) || 10));
+  const count = Math.min(200, Math.max(1, parseInt(b.count || '20', 10) || 20));
+  const optionCount = Math.min(5, Math.max(3, parseInt(b.optionCount || '4', 10) || 4));
   const existingTexts = db.questions.map((q) => parsers.norm(q.text));
   let out;
   let sourceTitle = '';
@@ -558,24 +560,24 @@ app.post('/api/admin/questions/generate', requireAdmin, docUpload.single('file')
     req.file.originalname = parsers.decodeFileName(req.file.originalname);
     const parsed = await parsers.parseLawFile(req.file);
     sourceTitle = parsed.title;
-    out = questionGenerator.generateQuestionsFromSections(parsed.sections, { count, existingTexts });
+    out = questionGenerator.generateQuestionsFromSections(parsed.sections, { count, optionCount, existingTexts });
   } else if (b.lawId) {
     const law = db.laws.find((l) => l.id === b.lawId);
     if (!law) return fail(res, 'Không tìm thấy văn bản đã chọn', 404);
     const sections = b.sectionId ? law.sections.filter((s) => s.id === b.sectionId) : law.sections;
     sourceTitle = law.title;
-    out = questionGenerator.generateQuestionsFromSections(sections, { count, existingTexts });
+    out = questionGenerator.generateQuestionsFromSections(sections, { count, optionCount, existingTexts });
   } else if (b.text && String(b.text).trim()) {
     sourceTitle = String(b.title || '').trim() || 'Nội dung dán vào';
-    out = questionGenerator.generateQuestionsFromText(String(b.text), sourceTitle, { count, existingTexts });
+    out = questionGenerator.generateQuestionsFromText(String(b.text), sourceTitle, { count, optionCount, existingTexts });
   } else {
     return fail(res, 'Vui lòng chọn văn bản, tải file hoặc dán nội dung để tạo câu hỏi');
   }
 
-  res.json({ ok: true, sourceTitle, questions: out.questions, totalCandidates: out.totalCandidates });
+  res.json({ ok: true, sourceTitle, questions: out.questions, totalCandidates: out.totalCandidates, optionCount: out.optionCount });
 }));
 
-app.post('/api/admin/questions/bulk-save', requireAdmin, (req, res) => {
+app.post('/api/admin/questions/bulk-save', requireAdmin, wrap(async (req, res) => {
   const b = req.body || {};
   if (!Array.isArray(b.questions) || !b.questions.length) {
     return fail(res, 'Chưa có câu hỏi nào được chọn để lưu');
@@ -589,8 +591,8 @@ app.post('/api/admin/questions/bulk-save', requireAdmin, (req, res) => {
   });
   if (!valid.length) return res.status(422).json({ error: 'Không có câu hỏi hợp lệ nào để lưu', errors });
   const mode = b.mode === 'replace' ? 'replace' : 'append';
-  res.json({ ok: true, ...importQuestions({ questions: valid, errors }, mode) });
-});
+  res.json({ ok: true, ...(await importQuestions({ questions: valid, errors }, mode)) });
+}));
 
 async function sendWorkbook(res, wb, filename) {
   const buf = await wb.xlsx.writeBuffer();
@@ -610,6 +612,7 @@ const QCOLS = [
   { header: 'A', key: 'a', width: 36 },
   { header: 'B', key: 'b', width: 36 },
   { header: 'C', key: 'c', width: 36 },
+  { header: 'D', key: 'd', width: 36 },
   { header: 'Đáp án đúng', key: 'correct', width: 14 },
   { header: 'Giải thích', key: 'explanation', width: 50 },
   { header: 'Căn cứ', key: 'reference', width: 24 }
@@ -619,16 +622,31 @@ app.get('/api/admin/questions/template', requireAdmin, wrap(async (req, res) => 
   const ws = wb.addWorksheet('Cau hoi');
   ws.columns = QCOLS;
   headerStyle(ws);
-  ws.addRow({ text: 'Một năm người lao động được nghỉ phép bao nhiêu ngày?', a: '10 ngày', b: '12 ngày', c: '15 ngày', correct: 'B', explanation: 'Ví dụ giải thích đáp án đúng', reference: 'Điều 6' });
-  ws.addRow({ text: 'Câu hỏi mẫu thứ hai?', a: 'Đáp án 1', b: 'Đáp án 2', c: 'Đáp án 3', correct: 'A', explanation: '', reference: '' });
+  ws.addRow({ text: 'Một năm người lao động được nghỉ phép bao nhiêu ngày?', a: '10 ngày', b: '12 ngày', c: '15 ngày', d: '18 ngày', correct: 'B', explanation: 'Ví dụ giải thích đáp án đúng', reference: 'Điều 6' });
+  ws.addRow({ text: 'Câu hỏi mẫu thứ hai (có thể để trống D nếu chỉ có 3 đáp án)?', a: 'Đáp án 1', b: 'Đáp án 2', c: 'Đáp án 3', d: 'Đáp án 4', correct: 'A', explanation: '', reference: '' });
   await sendWorkbook(res, wb, 'Mau-ngan-hang-cau-hoi.xlsx');
 }));
 app.get('/api/admin/questions/export', requireAdmin, wrap(async (req, res) => {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Cau hoi');
-  ws.columns = QCOLS;
+  const maxOpts = db.questions.reduce((m, q) => Math.max(m, (q.options || []).length), 4);
+  const letters = 'ABCDEF';
+  const cols = [{ header: 'Câu hỏi', key: 'text', width: 60 }];
+  for (let i = 0; i < Math.min(6, Math.max(3, maxOpts)); i++) {
+    cols.push({ header: letters[i], key: letters[i].toLowerCase(), width: 36 });
+  }
+  cols.push(
+    { header: 'Đáp án đúng', key: 'correct', width: 14 },
+    { header: 'Giải thích', key: 'explanation', width: 50 },
+    { header: 'Căn cứ', key: 'reference', width: 24 }
+  );
+  ws.columns = cols;
   headerStyle(ws);
-  for (const q of db.questions) ws.addRow({ text: q.text, a: q.options[0], b: q.options[1], c: q.options[2], correct: 'ABC'[q.correct], explanation: q.explanation, reference: q.reference });
+  for (const q of db.questions) {
+    const row = { text: q.text, correct: letters[q.correct] || 'A', explanation: q.explanation, reference: q.reference };
+    for (let i = 0; i < q.options.length; i++) row[letters[i].toLowerCase()] = q.options[i];
+    ws.addRow(row);
+  }
   ws.eachRow((r) => { r.alignment = { vertical: 'top', wrapText: true }; });
   await sendWorkbook(res, wb, 'Ngan-hang-cau-hoi.xlsx');
 }));
@@ -681,18 +699,18 @@ app.get('/api/admin/results/export', requireAdmin, wrap(async (req, res) => {
   db.results.forEach((r, i) => ws.addRow({ i: i + 1, name: r.name, birthYear: r.birthYear || '', score: r.score, total: r.total, passed: r.passed ? 'Đạt' : 'Chưa đạt', dur: fmtDur(r.durationSec), at: fmtDate(r.submittedAt) }));
   await sendWorkbook(res, wb, 'Ket-qua-bai-kiem-tra.xlsx');
 }));
-app.delete('/api/admin/results/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/results/:id', requireAdmin, wrap(async (req, res) => {
   const i = db.results.findIndex((r) => r.id === req.params.id);
   if (i < 0) return fail(res, 'Không tìm thấy kết quả', 404);
   db.results.splice(i, 1);
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
-app.post('/api/admin/results/delete-all', requireAdmin, (req, res) => {
+}));
+app.post('/api/admin/results/delete-all', requireAdmin, wrap(async (req, res) => {
   db.results.length = 0;
-  save();
+  await saveAndSync();
   res.json({ ok: true });
-});
+}));
 
 /* ------------------------------------------------------------------ */
 /* Quản trị: sao lưu & khôi phục dữ liệu                              */
@@ -738,7 +756,8 @@ app.post('/api/admin/restore', requireAdmin, docUpload.single('file'), wrap(asyn
   if (Array.isArray(rawObj.results)) db.results = rawObj.results;
   if (rawObj.images && typeof rawObj.images === 'object') db.images = rawObj.images;
   db.sessions = {};
-  saveSync();
+  markCloudReadyForRestore();
+  await saveAndSync();
   res.json({ ok: true, laws: db.laws.length, questions: db.questions.length, results: db.results.length });
 }));
 

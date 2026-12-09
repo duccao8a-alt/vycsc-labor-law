@@ -35,6 +35,70 @@
     return h('div', { class: 'a-field' }, h('label', null, label), input, hint ? h('p', { class: 'a-hint' }, hint) : null);
   }
 
+  function makeEyeIcon(visible) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    if (visible) {
+      // Mắt gạch chéo (đang hiện mật khẩu -> bấm để ẩn)
+      [
+        ['path', { d: 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94' }],
+        ['path', { d: 'M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19' }],
+        ['path', { d: 'M14.12 14.12a3 3 0 1 1-4.24-4.24' }],
+        ['line', { x1: '1', y1: '1', x2: '23', y2: '23' }]
+      ].forEach(function (item) {
+        var el = document.createElementNS(ns, item[0]);
+        Object.keys(item[1]).forEach(function (k) { el.setAttribute(k, item[1][k]); });
+        svg.appendChild(el);
+      });
+    } else {
+      // Mắt mở (đang ẩn mật khẩu -> bấm để hiện)
+      [
+        ['path', { d: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z' }],
+        ['circle', { cx: '12', cy: '12', r: '3' }]
+      ].forEach(function (item) {
+        var el = document.createElementNS(ns, item[0]);
+        Object.keys(item[1]).forEach(function (k) { el.setAttribute(k, item[1][k]); });
+        svg.appendChild(el);
+      });
+    }
+    return svg;
+  }
+
+  function pwWrap(input) {
+    var shown = false;
+    var toggle = h('button', {
+      class: 'pw-toggle',
+      type: 'button',
+      'aria-label': 'Hiện mật khẩu',
+      'aria-pressed': 'false',
+      title: 'Hiện mật khẩu'
+    });
+    function sync() {
+      input.type = shown ? 'text' : 'password';
+      clear(toggle).appendChild(makeEyeIcon(shown));
+      var lbl = shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+      toggle.setAttribute('aria-label', lbl);
+      toggle.setAttribute('title', lbl);
+      toggle.setAttribute('aria-pressed', shown ? 'true' : 'false');
+    }
+    toggle.addEventListener('click', function () {
+      shown = !shown;
+      sync();
+      input.focus();
+    });
+    sync();
+    return h('div', { class: 'pw-wrap' }, input, toggle);
+  }
+
   /* ============================== Đăng nhập ============================== */
   function showLogin(msg) {
     var user = h('input', { class: 'a-in', type: 'text', autocomplete: 'username', placeholder: 'Tên đăng nhập' });
@@ -42,7 +106,7 @@
     var err = h('div', { class: 'field-error', role: 'alert' }, msg || '');
     var btn = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Đăng nhập');
     var form = h('form', { class: 'a-card' }, h('h2', { style: { fontSize: '1.4rem', marginBottom: '16px' } }, 'Đăng nhập quản trị'),
-      field('Tên đăng nhập', user), field('Mật khẩu', pass), err, h('div', { style: { height: '10px' } }), btn,
+      field('Tên đăng nhập', user), field('Mật khẩu', pwWrap(pass)), err, h('div', { style: { height: '10px' } }), btn,
       h('p', { class: 'a-hint', style: { textAlign: 'center', marginTop: '14px' } }, h('a', { href: '/' }, '← Về trang web')));
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -213,7 +277,7 @@
         h('label', { class: 'a-check' }, qi.enabled, 'Mở bài kiểm tra cho mọi người làm'),
         h('div', { class: 'a-grid', style: { marginTop: '10px' } },
           field('Số câu mỗi đề', qi.numQuestions, 'Lấy ngẫu nhiên từ ngân hàng câu hỏi'), field('Thời gian làm bài (phút)', qi.durationMinutes), field('Điểm đạt (số câu đúng tối thiểu)', qi.passScore)),
-        h('p', { class: 'a-hint' }, 'Các câu hỏi trắc nghiệm và đáp án A, B, C luôn được tự động đảo ngẫu nhiên ở mỗi lượt làm bài.')),
+        h('p', { class: 'a-hint' }, 'Thứ tự câu hỏi và tất cả các đáp án (A, B, C, D...) luôn được tự động đảo ngẫu nhiên ở mỗi lượt làm bài để đảm bảo công bằng.')),
       h('div', { class: 'a-row right' }, saveBtn));
   }
 
@@ -354,12 +418,17 @@
       fileIn.value = '';
     });
 
-    function generatedPreviewDialog(generatedQuestions, sourceTitle) {
+    var LETTERS = 'ABCDEF';
+
+    function generatedPreviewDialog(generatedQuestions, sourceTitle, totalCandidates) {
       var items = generatedQuestions.map(function (gq, idx) {
+        var optCount = Math.max(3, Math.min(6, (gq.options && gq.options.length) || 4));
+        var optIndices = [];
+        for (var oi = 0; oi < optCount; oi++) optIndices.push(oi);
         var enabled = h('input', { type: 'checkbox', checked: true });
         var qText = h('textarea', { class: 'a-ta', style: { minHeight: '64px' } }); qText.value = gq.text || '';
-        var opts = [0, 1, 2].map(function (i) { return h('input', { class: 'a-in', type: 'text', value: (gq.options && gq.options[i]) || '' }); });
-        var radios = [0, 1, 2].map(function (i) { return h('input', { type: 'radio', name: 'gen-correct-' + idx, checked: gq.correct === i, 'aria-label': 'Đáp án ' + 'ABC'[i] }); });
+        var opts = optIndices.map(function (i) { return h('input', { class: 'a-in', type: 'text', value: (gq.options && gq.options[i]) || '' }); });
+        var radios = optIndices.map(function (i) { return h('input', { type: 'radio', name: 'gen-correct-' + idx, checked: gq.correct === i, 'aria-label': 'Đáp án ' + LETTERS[i] }); });
         var refIn = h('input', { class: 'a-in', type: 'text', value: gq.reference || '', placeholder: 'Căn cứ' });
         var expIn = h('input', { class: 'a-in', type: 'text', value: gq.explanation || '', placeholder: 'Giải thích' });
         var card = h('div', { class: 'gen-item' },
@@ -367,13 +436,14 @@
             h('label', { class: 'a-check', style: { margin: 0, fontWeight: 700 } }, enabled, 'Câu ' + (idx + 1)),
             h('span', { class: 'a-hint', style: { margin: 0 } }, gq.reference || '')),
           field('Nội dung câu hỏi', qText),
-          h('div', { class: 'a-field' }, h('label', null, '3 đáp án cố định A, B, C (chọn đáp án đúng)'),
-            [0, 1, 2].map(function (i) { return h('div', { class: 'opt-edit' }, radios[i], h('span', { class: 'l' }, 'ABC'[i]), opts[i]); })),
+          h('div', { class: 'a-field' }, h('label', null, optCount + ' đáp án (chọn đáp án đúng; khi làm bài sẽ tự đảo ngẫu nhiên)'),
+            optIndices.map(function (i) { return h('div', { class: 'opt-edit' }, radios[i], h('span', { class: 'l' }, LETTERS[i]), opts[i]); })),
           h('div', { class: 'a-grid' }, field('Giải thích', expIn), field('Căn cứ', refIn)));
         return { enabled: enabled, qText: qText, opts: opts, radios: radios, refIn: refIn, expIn: expIn, card: card };
       });
+      var infoLine = 'Đã tạo ' + generatedQuestions.length + ' câu hỏi' + (totalCandidates && totalCandidates > generatedQuestions.length ? ' (trong tổng ' + totalCandidates + ' câu có thể trích xuất)' : '') + ' từ “' + sourceTitle + '”. Hãy kiểm tra, chỉnh sửa nếu cần rồi lưu vào ngân hàng đề.';
       var body = h('div', null,
-        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Đã tạo ' + generatedQuestions.length + ' câu hỏi từ “' + sourceTitle + '”. Hãy kiểm tra, chỉnh sửa nếu cần rồi lưu vào ngân hàng đề.'),
+        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, infoLine),
         items.map(function (it) { return it.card; }));
       dialog('Xem trước câu hỏi tự động tạo (' + generatedQuestions.length + ' câu)', body, async function () {
         var selected = [];
@@ -414,8 +484,12 @@
     genFileIn.addEventListener('change', function () {
       genFileLabel.textContent = genFileIn.files[0] ? genFileIn.files[0].name : 'Chưa chọn file';
     });
-    var genTextIn = h('textarea', { class: 'a-ta', style: { minHeight: '140px' }, placeholder: 'Dán nội dung luật lao động hoặc nội quy vào đây để hệ thống tự đọc và sinh câu hỏi A, B, C...' });
-    var genCountIn = h('input', { class: 'a-in', type: 'number', min: '1', max: '50', value: '10', style: { maxWidth: '140px' } });
+    var genTextIn = h('textarea', { class: 'a-ta', style: { minHeight: '140px' }, placeholder: 'Dán nội dung sổ tay, luật lao động hoặc nội quy vào đây để hệ thống tự đọc và sinh nhiều câu hỏi trắc nghiệm...' });
+    var genCountIn = h('input', { class: 'a-in', type: 'number', min: '1', max: '200', value: '20', style: { maxWidth: '120px' } });
+    var genOptSel = h('select', { class: 'a-sel', style: { maxWidth: '180px' } },
+      h('option', { value: '3' }, '3 đáp án (A, B, C)'),
+      h('option', { value: '4', selected: true }, '4 đáp án (A, B, C, D)'),
+      h('option', { value: '5' }, '5 đáp án (A–E)'));
     var genBtn = h('button', { class: 'btn btn-accent', type: 'button' }, '✨ Tự động đọc & tạo câu hỏi');
 
     var boxLaw = h('div', { class: 'a-field' },
@@ -434,7 +508,8 @@
 
     genBtn.addEventListener('click', async function () {
       clear(genReport);
-      var count = Math.min(50, Math.max(1, parseInt(genCountIn.value, 10) || 10));
+      var count = Math.min(200, Math.max(1, parseInt(genCountIn.value, 10) || 20));
+      var optionCount = Math.min(5, Math.max(3, parseInt(genOptSel.value, 10) || 4));
       genBtn.disabled = true; genBtn.textContent = 'Đang đọc và tạo câu hỏi...';
       try {
         var r;
@@ -444,15 +519,16 @@
           var fd = new FormData();
           fd.append('file', f);
           fd.append('count', String(count));
+          fd.append('optionCount', String(optionCount));
           r = await api('/api/admin/questions/generate', { method: 'POST', body: fd });
         } else if (genSource === 'law') {
           if (!lawSelect.value) throw new Error('Chưa có văn bản luật nào để đọc');
-          r = await api('/api/admin/questions/generate', { method: 'POST', body: { lawId: lawSelect.value, count: count } });
+          r = await api('/api/admin/questions/generate', { method: 'POST', body: { lawId: lawSelect.value, count: count, optionCount: optionCount } });
         } else {
           if (!genTextIn.value.trim()) throw new Error('Vui lòng dán nội dung văn bản');
-          r = await api('/api/admin/questions/generate', { method: 'POST', body: { text: genTextIn.value, count: count } });
+          r = await api('/api/admin/questions/generate', { method: 'POST', body: { text: genTextIn.value, count: count, optionCount: optionCount } });
         }
-        generatedPreviewDialog(r.questions, r.sourceTitle || 'Văn bản');
+        generatedPreviewDialog(r.questions, r.sourceTitle || 'Văn bản', r.totalCandidates);
       } catch (e) {
         clear(genReport).appendChild(h('div', { class: 'report bad' }, e.message));
       } finally {
@@ -462,20 +538,43 @@
 
     function questionDialog(q) {
       var isNew = !q;
-      q = q || { text: '', options: ['', '', ''], correct: 0, explanation: '', reference: '' };
+      q = q || { text: '', options: ['', '', '', ''], correct: 0, explanation: '', reference: '' };
+      var optVals = (q.options && q.options.length >= 3) ? q.options.slice() : ['', '', '', ''];
+      var correctIdx = Number.isInteger(q.correct) && q.correct >= 0 && q.correct < optVals.length ? q.correct : 0;
       var text = h('textarea', { class: 'a-ta', style: { minHeight: '80px' } }); text.value = q.text;
-      var opts = [0, 1, 2].map(function (i) { return h('input', { class: 'a-in', type: 'text', value: q.options[i] || '', placeholder: 'Nội dung đáp án ' + 'ABC'[i] }); });
-      var radios = [0, 1, 2].map(function (i) { return h('input', { type: 'radio', name: 'correct', checked: q.correct === i, 'aria-label': 'Đáp án ' + 'ABC'[i] + ' là đúng' }); });
       var exp = h('textarea', { class: 'a-ta', style: { minHeight: '60px' } }); exp.value = q.explanation || '';
       var ref = h('input', { class: 'a-in', type: 'text', value: q.reference || '', placeholder: 'Ví dụ: Điều 6' });
+      var optsWrap = h('div');
+
+      function drawOpts() {
+        clear(optsWrap);
+        optVals.forEach(function (val, i) {
+          var rad = h('input', { type: 'radio', name: 'correct-opt', checked: correctIdx === i, 'aria-label': 'Đáp án ' + LETTERS[i] + ' là đúng' });
+          rad.addEventListener('change', function () { if (rad.checked) correctIdx = i; });
+          var inp = h('input', { class: 'a-in', type: 'text', value: val, placeholder: 'Nội dung đáp án ' + LETTERS[i] });
+          inp.addEventListener('input', function () { optVals[i] = inp.value; });
+          var delBtn = optVals.length > 3
+            ? h('button', { class: 'btn btn-secondary btn-sm', type: 'button', title: 'Xoá đáp án này', onclick: function () {
+                optVals.splice(i, 1);
+                if (correctIdx === i) correctIdx = 0;
+                else if (correctIdx > i) correctIdx--;
+                drawOpts();
+              } }, '✕')
+            : null;
+          optsWrap.appendChild(h('div', { class: 'opt-edit' }, rad, h('span', { class: 'l' }, LETTERS[i]), inp, delBtn));
+        });
+        if (optVals.length < 6) {
+          optsWrap.appendChild(h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: function () { optVals.push(''); drawOpts(); } }, '+ Thêm đáp án'));
+        }
+      }
+      drawOpts();
+
       var body = h('div', null, field('Câu hỏi', text),
-        h('div', { class: 'a-field' }, h('label', null, 'Các đáp án (chọn nút tròn ở đáp án ĐÚNG)'),
-          [0, 1, 2].map(function (i) { return h('div', { class: 'opt-edit' }, radios[i], h('span', { class: 'l' }, 'ABC'[i]), opts[i]); })),
+        h('div', { class: 'a-field' }, h('label', null, 'Các đáp án (3–6 đáp án; chọn nút tròn ở đáp án ĐÚNG)'), optsWrap),
         field('Giải thích (không bắt buộc, hiện sau khi nộp bài)', exp), field('Căn cứ (không bắt buộc)', ref));
       dialog(isNew ? 'Thêm câu hỏi' : 'Sửa câu hỏi', body, async function () {
-        var correct = radios.findIndex(function (r) { return r.checked; });
-        var payload = { text: text.value, options: opts.map(function (o) { return o.value; }), correct: correct, explanation: exp.value, reference: ref.value };
-        if (correct < 0) throw new Error('Hãy chọn đáp án đúng');
+        var payload = { text: text.value, options: optVals.slice(), correct: correctIdx, explanation: exp.value, reference: ref.value };
+        if (correctIdx < 0 || correctIdx >= optVals.length) throw new Error('Hãy chọn đáp án đúng');
         if (isNew) await api('/api/admin/questions', { method: 'POST', body: payload });
         else await api('/api/admin/questions/' + q.id, { method: 'PUT', body: payload });
         toast('Đã lưu câu hỏi'); render();
@@ -483,10 +582,9 @@
     }
 
     function pasteDialog() {
-      var ta = h('textarea', { class: 'a-ta', style: { minHeight: '280px', fontFamily: 'Consolas, monospace' }, placeholder: 'Câu 1. Một năm được nghỉ phép bao nhiêu ngày?\nA. 10 ngày\nB. 12 ngày\nC. 15 ngày\nĐáp án: B\nGiải thích: (không bắt buộc)\n\nCâu 2. ...' });
-      var trim2 = h('input', { type: 'checkbox' });
+      var ta = h('textarea', { class: 'a-ta', style: { minHeight: '280px', fontFamily: 'Consolas, monospace' }, placeholder: 'Câu 1. Một năm được nghỉ phép bao nhiêu ngày?\nA. 10 ngày\nB. 12 ngày\nC. 15 ngày\nD. 18 ngày\nĐáp án: B\nGiải thích: (không bắt buộc)\n\nCâu 2. ...' });
       dialog('Nhập nhiều câu hỏi bằng cách dán', h('div', null,
-        h('p', { class: 'a-hint', style: { marginBottom: '10px' } }, 'Mỗi câu gồm: dòng câu hỏi (bắt đầu bằng “Câu 1.”), các đáp án A. B. C., và dòng “Đáp án: B”. Hoặc đánh dấu * trước đáp án đúng.'), ta), async function () {
+        h('p', { class: 'a-hint', style: { marginBottom: '10px' } }, 'Mỗi câu gồm: dòng câu hỏi (bắt đầu bằng “Câu 1.”), các đáp án A. B. C. (có thể có D. E. F.), và dòng “Đáp án: B”. Hoặc đánh dấu * trước đáp án đúng.'), ta), async function () {
         var r = await api('/api/admin/questions/paste', { method: 'POST', body: { text: ta.value, mode: 'append' } });
         toast('Đã nhập ' + r.added + ' câu hỏi'); await render();
         showReport(report, r, 'Đã nhập ' + r.added + ' câu.'); content.firstChild.insertBefore(report, content.firstChild.firstChild);
@@ -504,7 +602,7 @@
         shown++;
         tbody.appendChild(h('tr', null,
           h('td', { class: 'num' }, String(i + 1)),
-          h('td', { class: 'q-text-cell' }, h('b', null, q.text), q.options.map(function (o, k) { return h('div', { class: k === q.correct ? 'ok-text' : '' }, 'ABC'[k] + '. ' + o + (k === q.correct ? '  ✓' : '')); })),
+          h('td', { class: 'q-text-cell' }, h('b', null, q.text), q.options.map(function (o, k) { return h('div', { class: k === q.correct ? 'ok-text' : '' }, (LETTERS[k] || String(k + 1)) + '. ' + o + (k === q.correct ? '  ✓' : '')); })),
           h('td', null, h('div', { class: 'a-row' },
             h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: function () { questionDialog(q); } }, 'Sửa'),
             h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: async function () {
@@ -517,24 +615,26 @@
     draw();
 
     return h('div', null,
-      h('div', { class: 'a-card' }, h('h2', null, 'Tự động đọc nội dung và tạo câu hỏi (A, B, C)'),
-        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hệ thống tự động đọc văn bản luật lao động (từ văn bản đã tải lên, file từ máy tính hoặc đoạn nội dung dán vào) và sinh câu hỏi trắc nghiệm 3 đáp án A, B, C để bạn duyệt trước khi lưu.'),
+      h('div', { class: 'a-card' }, h('h2', null, 'Tự động đọc nội dung và tạo câu hỏi'),
+        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hệ thống tự động đọc nội dung văn bản / sổ tay (từ văn bản đã tải lên, file từ máy tính hoặc đoạn nội dung dán vào) và sinh tối đa 200 câu hỏi với 3–5 đáp án để bạn duyệt trước khi lưu.'),
         h('div', { class: 'a-row', style: { marginBottom: '12px' } },
-          h('label', { class: 'a-check' }, srcRadios.law, 'Từ văn bản luật đã tải lên'),
+          h('label', { class: 'a-check' }, srcRadios.law, 'Từ văn bản đã tải lên'),
           h('label', { class: 'a-check' }, srcRadios.file, 'Từ file trên máy tính'),
           h('label', { class: 'a-check' }, srcRadios.text, 'Dán đoạn nội dung')),
         boxLaw, boxFile, boxText,
         h('div', { class: 'a-row', style: { marginTop: '8px' } },
           h('label', { style: { fontWeight: 600 } }, 'Số câu muốn tạo:'),
           genCountIn,
+          h('label', { style: { fontWeight: 600 } }, 'Số đáp án:'),
+          genOptSel,
           genBtn),
         genReport),
       h('div', { class: 'a-card' }, h('h2', null, 'Tải câu hỏi lên từ máy tính'),
-        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Mỗi câu có đúng 3 đáp án A, B, C và 1 đáp án đúng. Hỗ trợ file Excel (.xlsx), CSV, Word (.docx), văn bản (.txt) và PDF. Cách dễ nhất: tải file mẫu Excel, điền câu hỏi rồi tải lên.'),
+        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hỗ trợ từ 3 đến 6 đáp án (A, B, C, D...) ở định dạng Excel (.xlsx), CSV, Word (.docx), văn bản (.txt), PDF và JSON. Tự động nhận cả mẫu Excel chuẩn (cột A, B, C, D + cột Đáp án đúng) lẫn mẫu cố định có “Cột D là đáp án đúng” kèm 3 đáp án sai ở các cột kế tiếp.'),
         h('div', { class: 'a-row', style: { marginBottom: '8px' } },
           h('label', { class: 'a-check' }, mode.append, 'Thêm vào ngân hàng hiện có'),
           h('label', { class: 'a-check' }, mode.replace, 'Thay thế toàn bộ ngân hàng')),
-        h('label', { class: 'a-check' }, trim, 'Nếu câu có 4 đáp án thì tự rút gọn còn 3 (giữ đáp án đúng + 2 đáp án sai đầu tiên)'),
+        h('label', { class: 'a-check' }, trim, 'Tự động rút gọn còn 3 đáp án nếu câu có nhiều hơn 3 đáp án (không bắt buộc)'),
         h('div', { class: 'a-row', style: { marginTop: '10px' } }, fileIn, upBtn,
           h('button', { class: 'btn btn-secondary', type: 'button', onclick: function () { download('/api/admin/questions/template'); } }, '⬇ Tải file Excel mẫu')),
         report),
@@ -559,7 +659,11 @@
     var btn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Đổi mật khẩu');
     var form = h('form', { class: 'a-card', style: { maxWidth: '560px' } }, h('h2', null, 'Tài khoản quản trị'),
       ME.mustChange ? h('div', { class: 'a-warn' }, 'Bạn đang dùng mật khẩu tạo tự động. Hãy đổi sang mật khẩu của riêng bạn để bảo mật.') : null,
-      field('Tên đăng nhập', user), field('Mật khẩu hiện tại', cur), field('Mật khẩu mới (tối thiểu 8 ký tự)', nw), field('Nhập lại mật khẩu mới', nw2), err, h('div', { style: { height: '10px' } }), btn);
+      field('Tên đăng nhập', user),
+      field('Mật khẩu hiện tại', pwWrap(cur)),
+      field('Mật khẩu mới (tối thiểu 8 ký tự)', pwWrap(nw)),
+      field('Nhập lại mật khẩu mới', pwWrap(nw2)),
+      err, h('div', { style: { height: '10px' } }), btn);
     form.addEventListener('submit', async function (e) {
       e.preventDefault(); err.textContent = '';
       if (nw.value !== nw2.value) { err.textContent = 'Mật khẩu nhập lại không khớp'; return; }
@@ -570,7 +674,41 @@
         toast('Đã đổi mật khẩu'); render();
       } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
     });
-    return form;
+
+    var restoreIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    var restoreBtn = h('button', { class: 'btn btn-secondary', type: 'button' }, '⬆ Khôi phục từ file sao lưu (.json)');
+    restoreBtn.addEventListener('click', function () { restoreIn.click(); });
+    restoreIn.addEventListener('change', async function () {
+      var f = restoreIn.files[0];
+      if (!f) return;
+      if (!(await confirmDanger('Khôi phục dữ liệu?', 'Dữ liệu hiện tại (giao diện, logo, banner, văn bản, câu hỏi, kết quả thi) sẽ được khôi phục từ file sao lưu đã chọn.', 'Khôi phục'))) {
+        restoreIn.value = '';
+        return;
+      }
+      var fd = new FormData();
+      fd.append('file', f);
+      restoreBtn.disabled = true;
+      restoreBtn.textContent = 'Đang khôi phục...';
+      try {
+        var r = await api('/api/admin/restore', { method: 'POST', body: fd });
+        toast('Đã khôi phục ' + r.laws + ' văn bản, ' + r.questions + ' câu hỏi, ' + r.results + ' kết quả');
+        render();
+      } catch (ex) {
+        toast(ex.message, 'error');
+        restoreBtn.disabled = false;
+        restoreBtn.textContent = '⬆ Khôi phục từ file sao lưu (.json)';
+      }
+      restoreIn.value = '';
+    });
+
+    var backupCard = h('div', { class: 'a-card', style: { maxWidth: '560px' } },
+      h('h2', null, 'Sao lưu & Khôi phục dữ liệu'),
+      h('div', { class: 'a-row' },
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: function () { download('/api/admin/backup'); } }, '⬇ Tải bản sao lưu toàn bộ (.json)'),
+        restoreIn,
+        restoreBtn));
+
+    return h('div', null, form, backupCard);
   }
 
   /* ============================== Khởi động ============================== */

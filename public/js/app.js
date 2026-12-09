@@ -101,7 +101,7 @@
         h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '📝'),
         h('div', { class: 'feature-text' },
           h('h3', null, 'Kiểm tra & chấm điểm ngay'),
-          h('p', null, q.available ? q.numQuestions + ' câu trắc nghiệm A, B, C · ' + q.durationMinutes + ' phút · Đảo đề ngẫu nhiên.' : 'Trắc nghiệm 3 đáp án A, B, C, đảo câu hỏi tự động.'))),
+          h('p', null, q.available ? q.numQuestions + ' câu trắc nghiệm · ' + q.durationMinutes + ' phút · Đảo câu hỏi & đáp án ngẫu nhiên.' : 'Trắc nghiệm nhiều đáp án, tự động đảo câu hỏi và đáp án.'))),
       h('a', { class: 'feature-card gold', href: '#/bang-xep-hang' },
         h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '🏅'),
         h('div', { class: 'feature-text' },
@@ -423,7 +423,10 @@
     var answers = new Array(n).fill(null);
     var idx = 0;
     if (saved && saved.sessionId === data.sessionId && Array.isArray(saved.answers) && saved.answers.length === n) {
-      answers = saved.answers.map(function (a) { return Number.isInteger(a) && a >= 0 && a <= 2 ? a : null; });
+      answers = saved.answers.map(function (a, qi) {
+        var maxOpt = (data.questions[qi] && data.questions[qi].options) ? data.questions[qi].options.length : 6;
+        return Number.isInteger(a) && a >= 0 && a < maxOpt ? a : null;
+      });
       idx = Math.min(n - 1, Math.max(0, saved.idx | 0));
     }
     state.exam = {
@@ -474,7 +477,7 @@
             ex.answers[ex.idx] = ex.answers[ex.idx] === i ? null : i; // bấm lại để bỏ chọn
             persist(); drawQuestion(); drawGrid();
           }
-        }, h('span', { class: 'letter' }, 'ABC'[i]), h('span', { class: 'txt' }, text)));
+        }, h('span', { class: 'letter' }, 'ABCDEF'[i] || String(i + 1)), h('span', { class: 'txt' }, text)));
       });
       qPanel.appendChild(opts);
       qPanel.appendChild(h('div', { class: 'q-nav' },
@@ -585,7 +588,7 @@
           x.options.map(function (o, i) {
             var cls = 'rv-opt' + (i === x.correct ? ' right' : i === x.chosen ? ' wrong' : '');
             var tag = i === x.correct ? (x.chosen === i ? '✓ Bạn chọn · Đáp án đúng' : '✓ Đáp án đúng') : i === x.chosen ? '✗ Bạn chọn' : '';
-            return h('div', { class: cls }, h('b', null, 'ABC'[i] + '.'), h('span', null, o), tag ? h('span', { class: 'rv-tag' }, tag) : null);
+            return h('div', { class: cls }, h('b', null, ('ABCDEF'[i] || String(i + 1)) + '.'), h('span', null, o), tag ? h('span', { class: 'rv-tag' }, tag) : null);
           }),
           x.explanation ? h('div', { class: 'rv-note' }, h('b', null, 'Giải thích: '), x.explanation) : null,
           x.reference ? h('div', { class: 'rv-note' }, h('b', null, 'Căn cứ: '), x.reference) : null));

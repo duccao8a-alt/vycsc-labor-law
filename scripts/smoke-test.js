@@ -24,21 +24,10 @@ async function main() {
   for (const [n, exp] of nameCases) ok(`tên "${n}" ${exp ? 'hợp lệ' : 'không hợp lệ'}`, V.validateName(n).ok === exp, V.validateName(n));
   ok('tên rỗng báo "Vui lòng không được để trống"', V.validateName('').message === 'Vui lòng không được để trống');
   ok('tên có số báo "Tên không hợp lệ"', V.validateName('Nguyễn Văn 2').message === 'Tên không hợp lệ');
-  const dateCases = [
-    ['15/08/1990', true], ['01/01/1950', true], ['31/12/2010', true], ['29/02/2000', true], ['1990-08-15', true],
-    ['29/02/1999', false], ['31/02/1990', false], ['32/01/1990', false], ['15/13/1990', false],
-    ['01/01/1949', false], ['01/01/2011', false], ['', false], ['abcd', false], ['15/08', false]
-  ];
-  for (const [d, exp] of dateCases) ok(`ngày sinh "${d}" ${exp ? 'hợp lệ' : 'không hợp lệ'}`, V.validateBirthDate(d).ok === exp, V.validateBirthDate(d));
-  ok('ngày sinh rỗng báo "Vui lòng không được để trống"', V.validateBirthDate('').message === 'Vui lòng không được để trống');
-  ok('format ngày tự động thêm dấu / và giữ số', V.formatDateInput('15a08b199599') === '15/08/1995');
-  ok('isoToDisplay hoạt động', V.isoToDisplay('1995-08-15') === '15/08/1995');
-  ok('displayToIso hoạt động', V.displayToIso('15/08/1995') === '1995-08-15');
-
-  ok('giới tính "Nam" hợp lệ', V.validateGender('Nam').ok === true);
-  ok('giới tính "Nữ" hợp lệ', V.validateGender('Nữ').ok === true);
-  ok('giới tính rỗng báo "Vui lòng không được để trống"', V.validateGender('').message === 'Vui lòng không được để trống');
-  ok('giới tính khác không hợp lệ', V.validateGender('Khac').ok === false);
+  const yearCases = [['1990', true], ['1950', true], ['2010', true], ['2011', false], ['1949', false], ['19900', false], ['99', false], ['', false], ['abcd', false], [1985, true]];
+  for (const [d, exp] of yearCases) ok(`năm sinh "${d}" ${exp ? 'hợp lệ' : 'không hợp lệ'}`, V.validateYear(d).ok === exp, V.validateYear(d));
+  ok('năm sinh rỗng báo "Vui lòng không được để trống"', V.validateYear('').message === 'Vui lòng không được để trống');
+  ok('format năm chỉ giữ số, tối đa 4', V.formatYearInput('19a9b05') === '1990');
 
   const server = app.listen(0);
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -68,13 +57,15 @@ async function main() {
   ok('settings trả về', r.status === 200 && r.data.heroTitle === 'Nội quy lao động' && r.data.quizTitle === 'BÀI KIỂM TRA');
   ok('cài đặt không còn chữ "Sổ tay"', !/sổ tay/i.test(JSON.stringify(r.data)));
   r = await call('/');
-  ok('trang chủ HTML không còn chữ "Sổ tay"', r.status === 200 && !/sổ tay/i.test(r.data.toString('utf8')));
+  const homeHtml = r.data.toString('utf8');
+  ok('trang chủ HTML không còn chữ "Sổ tay"', r.status === 200 && !/sổ tay/i.test(homeHtml));
+  ok('trang chủ dùng biểu tượng kính lúp thay cho A-/A+', homeHtml.includes('class="zoom-icon"') && !homeHtml.includes('>A−<') && !homeHtml.includes('>A+<'));
   r = await call('/api/admin/settings');
   ok('admin API cần đăng nhập', r.status === 401);
-  r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyễn Văn A', birthDate: '15/08/1990', gender: 'Nam' } });
+  r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyễn Văn A', birthYear: 1990 } });
   ok('chưa có câu hỏi -> 409', r.status === 409);
-  r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyen', birthDate: '', gender: '' } });
-  ok('thông tin sai -> 422 đủ 3 trường', r.status === 422 && r.data.errors.name === 'Tên không hợp lệ' && r.data.errors.birthDate === 'Vui lòng không được để trống' && r.data.errors.gender === 'Vui lòng không được để trống', r.data.errors);
+  r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyen', birthYear: '' } });
+  ok('thông tin sai -> 422 đủ 2 trường', r.status === 422 && r.data.errors.name === 'Tên không hợp lệ' && r.data.errors.birthYear === 'Vui lòng không được để trống' && !r.data.errors.gender, r.data.errors);
 
   console.log('Quản trị');
   r = await call('/api/admin/login', { method: 'POST', body: { username: 'admin', password: 'sai' } });
@@ -93,6 +84,44 @@ async function main() {
   ok('văn bản hiển thị công khai, chia theo chương', r.data.length === 1 && r.data[0].sections[0].title.includes('QUY ĐỊNH CHUNG') && r.data[0].sections[1].articles[0].title === 'Điều 3. Nghỉ phép năm', r.data[0].sections.map((s) => s.title));
   r = await upload('/api/admin/laws/upload', 'x.exe', 'abc');
   ok('định dạng lạ bị từ chối', r.status === 422);
+
+  // Kiểm tra đọc sổ tay lao động có Mục lục + số trang dính vào cuối dòng/tiêu đề
+  const handbookTxt = [
+    'Mục lục',
+    'Phần 1. Giờ làm việc8',
+    '1. Giờ làm việc hành chính là mấy giờ?8',
+    '2. Bộ phận làm theo ca thì giờ giấc thế nào?8',
+    'Phần 2. Nghỉ phép, nghỉ việc riêng13',
+    '12. Một năm được nghỉ phép bao nhiêu ngày?13',
+    '14. Năm nay chưa nghỉ hết phép, có để dành sang năm',
+    'sau được không?',
+    '14',
+    '3',
+    'Mục lục (tiếp)',
+    'Phần 3. Trang phục, tác phong18',
+    'Phần 1. Giờ làm việc',
+    '1. Giờ làm việc hành chính là mấy giờ?',
+    'Giờ làm việc hành chính từ 8h00 đến 17h00, nghỉ trưa 1 giờ.',
+    '8',
+    '2. Bộ phận làm theo ca thì giờ giấc thế nào?',
+    'Theo phân công ca trực của đơn vị.',
+    'Phần 2. Nghỉ phép, nghỉ việc riêng',
+    '12. Một năm được nghỉ phép bao nhiêu ngày?',
+    'Người lao động làm đủ 12 tháng được nghỉ 12 ngày phép hưởng nguyên lương.',
+    '13',
+    '14. Năm nay chưa nghỉ hết phép, có để dành sang năm',
+    'sau được không?',
+    'Có thể thoả thuận gộp phép theo quy định của Bộ luật Lao động.',
+    '14'
+  ].join('\n');
+  r = await upload('/api/admin/laws/upload', 'so-tay.txt', handbookTxt, { title: 'Sổ tay thử nghiệm' });
+  const hbLaw = r.data.law;
+  const hbAllText = JSON.stringify(hbLaw);
+  ok('sổ tay bỏ hoàn toàn mục lục trùng lặp (chỉ còn 2 phần thật)', r.status === 200 && hbLaw.sections.length === 2, hbLaw && hbLaw.sections.map((s) => s.title));
+  ok('tiêu đề phần sổ tay không dính số trang', hbLaw.sections[0].title === 'Phần 1. Giờ làm việc' && hbLaw.sections[1].title === 'Phần 2. Nghỉ phép, nghỉ việc riêng', hbLaw.sections.map((s) => s.title));
+  ok('sổ tay tách câu hỏi thành các mục sạch, không còn Mục lục (tiếp) hay số trang rời', hbLaw.sections[0].articles.length === 2 && hbLaw.sections[1].articles.length === 2 && !/Mục lục/i.test(hbAllText) && !hbLaw.sections[1].articles[0].content.split('\n').includes('13'), hbLaw.sections[1].articles);
+  // Xoá văn bản sổ tay thử nghiệm để không ảnh hưởng đếm số văn bản ở các bước test dưới
+  await call('/api/admin/laws/' + hbLaw.id, { method: 'DELETE' });
 
   const csv = '\uFEFFCâu hỏi,A,B,C,Đáp án đúng,Giải thích\n"Một năm nghỉ phép bao nhiêu ngày?",10,12,15,B,Theo Điều 3\n"Giờ làm một ngày?","6 giờ","8 giờ","10 giờ",B,\n"Câu thiếu đáp án?",x,y,,A,\n';
   r = await upload('/api/admin/questions/upload', 'cau-hoi.csv', csv, { mode: 'append' });
@@ -113,31 +142,54 @@ async function main() {
 
   const js = JSON.stringify([{ cau_hoi: 'Câu JSON 4 đáp án?', phuong_an: ['Đúng', 'Sai 1', 'Sai 2', 'Sai 3'], dap_an_dung: 0, giai_thich: 'x', cau_so_tay: 5, trang_so_tay: 12 }]);
   r = await upload('/api/admin/questions/upload', 'q.json', js, { mode: 'append' });
-  ok('JSON 4 đáp án không bật rút gọn -> lỗi', r.status === 422);
-  r = await upload('/api/admin/questions/upload', 'q.json', js, { mode: 'append', trim: 'true' });
-  ok('JSON 4 đáp án rút gọn còn 3', r.status === 200 && r.data.added === 1, r.data);
+  ok('JSON 4 đáp án giữ nguyên 4 đáp án', r.status === 200 && r.data.added === 1, r.data);
+  const jsTrim = JSON.stringify([{ cau_hoi: 'Câu JSON 4 đáp án rút gọn?', phuong_an: ['Đúng', 'Sai 1', 'Sai 2', 'Sai 3'], dap_an_dung: 0 }]);
+  r = await upload('/api/admin/questions/upload', 'q2.json', jsTrim, { mode: 'append', trim: 'true' });
+  ok('JSON 4 đáp án khi bật rút gọn -> còn 3', r.status === 200 && r.data.added === 1, r.data);
 
-  r = await call('/api/admin/questions', { method: 'POST', body: { text: 'Câu nhập tay?', options: ['a', 'b', 'c'], correct: 2, explanation: '', reference: '' } });
-  ok('nhập tay 1 câu', r.status === 200);
+  // Kiểm tra mẫu Excel cố định "Cột D là đáp án đúng" có 2 dòng tiêu đề phía trên
+  const wbFixed = new ExcelJS.Workbook();
+  const wsFixed = wbFixed.addWorksheet('NganHang');
+  wsFixed.addRow(['NGÂN HÀNG CÂU HỎI KIỂM TRA NỘI QUY LAO ĐỘNG (44 câu, lấy từ Sổ tay)']);
+  wsFixed.addRow(['Cột D là đáp án đúng. Web hiển thị 4 phương án theo thứ tự ngẫu nhiên']);
+  wsFixed.addRow(['Mã', 'Chủ đề', 'Câu hỏi', 'Đáp án đúng', 'Đáp án sai 1', 'Đáp án sai 2', 'Đáp án sai 3', 'Giải thích']);
+  wsFixed.addRow(['T01', 'Thời giờ làm việc', 'Theo mẫu cố định, mỗi ngày làm tối đa mấy giờ?', '8 giờ', '6 giờ', '10 giờ', '12 giờ', 'Theo Điều 2']);
+  wsFixed.addRow(['T02', 'Nghỉ phép', 'Theo mẫu cố định, nghỉ phép năm tối thiểu mấy ngày?', '12 ngày', '10 ngày', '15 ngày', '20 ngày', 'Theo Điều 3']);
+  const fixedBuf = Buffer.from(await wbFixed.xlsx.writeBuffer());
+  r = await upload('/api/admin/questions/upload', 'mau-co-dinh.xlsx', fixedBuf, { mode: 'append' });
+  ok('upload Excel mẫu cố định "Cột D là đáp án đúng" (2 câu, 0 lỗi)', r.status === 200 && r.data.added === 2 && r.data.errors.length === 0, r.data);
+
+  r = await call('/api/admin/questions', { method: 'POST', body: { text: 'Câu nhập tay 4 đáp án?', options: ['a', 'b', 'c', 'd'], correct: 3, explanation: '', reference: '' } });
+  ok('nhập tay 1 câu 4 đáp án', r.status === 200 && r.data.question.options.length === 4 && r.data.question.correct === 3);
   r = await call('/api/admin/questions', { method: 'POST', body: { text: 'Thiếu', options: ['a', 'b'], correct: 0 } });
   ok('nhập tay thiếu đáp án bị từ chối', r.status === 400);
   r = await call('/api/admin/questions');
   const bankSize = r.data.length;
-  ok('ngân hàng có ' + bankSize + ' câu', bankSize === 7, bankSize);
+  const t01 = r.data.find((q) => q.text.includes('mỗi ngày làm tối đa mấy giờ'));
+  ok('câu từ mẫu cố định lưu đúng 4 đáp án & đáp án đúng = cột D', !!t01 && t01.options.length === 4 && t01.options[t01.correct] === '8 giờ' && t01.reference === 'Thời giờ làm việc', t01);
+  ok('ngân hàng có ' + bankSize + ' câu', bankSize === 10, bankSize);
 
   const sampleLaw = fs.readFileSync(path.join(__dirname, '..', 'samples', 'mau-luat-lao-dong.txt'), 'utf8');
   const lawsList = (await call('/api/admin/laws')).data;
-  r = await call('/api/admin/questions/generate', { method: 'POST', body: { lawId: lawsList[0].id, count: 5 } });
-  ok('tạo câu hỏi tự động từ văn bản đã tải lên', r.status === 200 && r.data.questions.length > 0 && r.data.questions.every((q) => q.options.length === 3 && new Set(q.options).size === 3 && q.correct >= 0 && q.correct <= 2), r.data);
-  r = await call('/api/admin/questions/generate', { method: 'POST', body: { text: sampleLaw, title: 'Luật mẫu', count: 8 } });
-  ok('tạo câu hỏi tự động từ nội dung dán vào', r.status === 200 && r.data.questions.length >= 5 && r.data.questions.every((q) => q.options.length === 3 && new Set(q.options).size === 3 && q.correct >= 0 && q.correct <= 2), { count: r.data.questions && r.data.questions.length });
-  r = await upload('/api/admin/questions/generate', 'mau-luat-lao-dong.txt', sampleLaw, { count: '6' });
-  ok('tạo câu hỏi tự động từ file tải lên', r.status === 200 && r.data.questions.length === 6 && r.data.questions.every((q) => q.options.length === 3), { count: r.data.questions && r.data.questions.length });
+  r = await call('/api/admin/questions/generate', { method: 'POST', body: { lawId: lawsList[0].id, count: 10, optionCount: 4 } });
+  ok('tạo câu hỏi tự động 4 đáp án từ văn bản đã tải lên', r.status === 200 && r.data.questions.length > 0 && r.data.questions.every((q) => q.options.length === 4 && new Set(q.options).size === 4 && q.correct >= 0 && q.correct <= 3), { count: r.data.questions && r.data.questions.length });
+  r = await call('/api/admin/questions/generate', { method: 'POST', body: { text: sampleLaw, title: 'Luật mẫu', count: 30, optionCount: 4 } });
+  ok('tạo nhiều câu hỏi tự động 4 đáp án từ văn bản mẫu (>= 15 câu)', r.status === 200 && r.data.questions.length >= 15 && r.data.questions.every((q) => q.options.length === 4 && new Set(q.options).size === 4 && q.correct >= 0 && q.correct <= 3), { count: r.data.questions && r.data.questions.length, totalCandidates: r.data.totalCandidates });
+  r = await call('/api/admin/questions/generate', { method: 'POST', body: { text: sampleLaw, title: 'Luật mẫu 5 đáp án', count: 10, optionCount: 5 } });
+  ok('tạo câu hỏi tự động 5 đáp án', r.status === 200 && r.data.questions.length >= 5 && r.data.questions.every((q) => q.options.length === 5 && new Set(q.options).size === 5 && q.correct >= 0 && q.correct <= 4), { count: r.data.questions && r.data.questions.length });
+  r = await upload('/api/admin/questions/generate', 'mau-luat-lao-dong.txt', sampleLaw, { count: '6', optionCount: '4' });
+  ok('tạo câu hỏi tự động từ file tải lên (4 đáp án)', r.status === 200 && r.data.questions.length === 6 && r.data.questions.every((q) => q.options.length === 4), { count: r.data.questions && r.data.questions.length });
   r = await call('/api/admin/questions/bulk-save', { method: 'POST', body: { questions: r.data.questions.slice(0, 2), mode: 'append' } });
-  ok('lưu hàng loạt câu hỏi tự động tạo', r.status === 200 && r.data.added === 2 && r.data.total === 9, r.data);
+  ok('lưu hàng loạt câu hỏi tự động tạo', r.status === 200 && r.data.added === 2 && r.data.total === 12, r.data);
 
   r = await call('/api/admin/questions/template');
   ok('tải file Excel mẫu', r.status === 200 && r.data.length > 1000);
+  r = await call('/api/admin/questions/export');
+  const qExpWb = new ExcelJS.Workbook();
+  await qExpWb.xlsx.load(r.data);
+  const qExpWs = qExpWb.getWorksheet('Cau hoi');
+  const qExpHeaders = [1, 2, 3, 4, 5, 6].map((c) => qExpWs.getRow(1).getCell(c).value);
+  ok('xuất Excel ngân hàng câu hỏi đủ cột A, B, C, D', r.status === 200 && qExpHeaders.includes('D'), qExpHeaders);
 
   r = await call('/api/admin/settings', { method: 'PUT', body: { heroSubtitle: 'Dòng mô tả mới', primaryColor: '#112233', quiz: { numQuestions: 5, durationMinutes: 10, passScore: 3 } } });
   ok('lưu cài đặt', r.status === 200 && r.data.settings.quiz.numQuestions === 5);
@@ -160,11 +212,22 @@ async function main() {
   cookie = '';
   r = await call('/api/settings');
   ok('cài đặt công khai cập nhật', r.data.heroSubtitle === 'Dòng mô tả mới' && r.data.quiz.numQuestions === 5 && r.data.logo);
-  r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyễn Văn A', birthDate: '15/08/1990', gender: 'Nam' } });
+  r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyễn Văn A', birthYear: 1990 } });
   ok('bắt đầu làm bài', r.status === 200 && r.data.questions.length === 5 && r.data.durationSec === 600, r.data.questions && r.data.questions.length);
   const sess = r.data;
   ok('không gửi đáp án đúng xuống trình duyệt', !JSON.stringify(sess).match(/correct|explanation|giai_thich/i));
-  ok('mỗi câu có đúng 3 đáp án', sess.questions.every((q) => q.options.length === 3));
+  ok('mỗi câu có 3 đến 6 đáp án hợp lệ', sess.questions.every((q) => q.options.length >= 3 && q.options.length <= 6));
+  // Kiểm tra đảo câu hỏi & đảo đáp án ngẫu nhiên qua nhiều lượt
+  const seenOrders = new Set([sess.questions.map((q) => q.text).join('|')]);
+  const seenOptOrders = new Set();
+  for (let t = 0; t < 8; t++) {
+    const rs2 = await call('/api/quiz/start', { method: 'POST', body: { name: 'Trần Thị Bình', birthYear: 1995 } });
+    seenOrders.add(rs2.data.questions.map((q) => q.text).join('|'));
+    const q4 = rs2.data.questions.find((q) => q.options.length === 4);
+    if (q4) seenOptOrders.add(q4.text + '::' + q4.options.join('|'));
+  }
+  ok('câu hỏi được đảo ngẫu nhiên mỗi lượt', seenOrders.size > 1, { uniqueOrders: seenOrders.size });
+  ok('đáp án 4 lựa chọn được đảo ngẫu nhiên', seenOptOrders.size > 1, { uniqueOptOrders: seenOptOrders.size });
   const resume = await call('/api/quiz/resume/' + sess.sessionId);
   ok('khôi phục phiên làm bài', resume.status === 200 && resume.data.questions.length === 5);
   // Lấy đáp án đúng từ ngân hàng (quyền admin) để tự chấm
@@ -175,7 +238,7 @@ async function main() {
     const b = bank.find((x) => x.text === q.text);
     return q.options.indexOf(b.options[b.correct]);
   });
-  answers[0] = (answers[0] + 1) % 3; // cố ý sai câu 1
+  answers[0] = (answers[0] + 1) % sess.questions[0].options.length; // cố ý sai câu 1
   answers[4] = null; // bỏ trống câu 5
   r = await call('/api/quiz/submit', { method: 'POST', body: { sessionId: sess.sessionId, answers } });
   ok('chấm điểm đúng (3/5)', r.status === 200 && r.data.score === 3 && r.data.total === 5 && r.data.passed === true, { score: r.data.score });
@@ -188,7 +251,7 @@ async function main() {
   ok('bảng xếp hạng công khai', r.status === 200 && r.data.length === 1 && r.data[0].name === 'Nguyễn Văn A' && r.data[0].rank === 1, r.data);
   cookie = adminCookie;
   r = await call('/api/admin/results');
-  ok('có 1 kết quả kèm ngày sinh và giới tính', r.data.length === 1 && r.data[0].name === 'Nguyễn Văn A' && r.data[0].birthDate === '15/08/1990' && r.data[0].birthYear === 1990 && r.data[0].gender === 'Nam', r.data[0]);
+  ok('có 1 kết quả kèm năm sinh', r.data.length === 1 && r.data[0].name === 'Nguyễn Văn A' && r.data[0].birthYear === 1990 && r.data[0].gender === undefined, r.data[0]);
   r = await call('/api/admin/results/stats');
   ok('thống kê', r.data.total === 1 && r.data.mostWrong.length >= 1);
   r = await call('/api/admin/results/export');
@@ -197,22 +260,26 @@ async function main() {
   await expWb.xlsx.load(r.data);
   const expWs = expWb.getWorksheet('Ket qua');
   const expHeaders = [1, 2, 3, 4].map((c) => expWs.getRow(1).getCell(c).value);
-  const expRow2 = [2, 3, 4].map((c) => expWs.getRow(2).getCell(c).value);
-  ok('Excel có cột Ngày sinh và Giới tính', expHeaders.includes('Ngày sinh') && expHeaders.includes('Giới tính') && expRow2[1] === '15/08/1990' && expRow2[2] === 'Nam', { expHeaders, expRow2 });
+  const expRow2 = [2, 3].map((c) => expWs.getRow(2).getCell(c).value);
+  ok('Excel có cột Năm sinh và không có Giới tính', expHeaders.includes('Năm sinh') && !expHeaders.includes('Giới tính') && expRow2[1] === 1990, { expHeaders, expRow2 });
   r = await call('/api/admin/password', { method: 'PUT', body: { current: 'MatKhau-Test-1', next: 'MatKhauMoi-123' } });
   ok('đổi mật khẩu', r.status === 200);
   r = await call('/api/admin/me');
   ok('vẫn đăng nhập sau đổi mật khẩu', r.status === 200 && r.data.storageMode === 'local');
 
+  const adminJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'admin.js'), 'utf8');
+  ok('admin.js đã bỏ cảnh báo Render / trạng thái lưu cục bộ', !/UPSTASH_REDIS_REST_URL|Trạng thái lưu trữ/i.test(adminJs));
+  ok('admin.js có nút con mắt hiện/ẩn mật khẩu cho đăng nhập và đổi mật khẩu', adminJs.includes('pw-toggle') && (adminJs.match(/pwWrap\((?:pass|cur|nw|nw2)\)/g) || []).length === 4);
+
   r = await call('/api/admin/backup');
-  ok('tải bản sao lưu JSON hợp lệ và không lộ secret/admin', r.status === 200 && r.data.laws.length === 1 && r.data.questions.length === 9 && r.data.results.length === 1 && r.data.images && !r.data.secret && !r.data.admin);
+  ok('tải bản sao lưu JSON hợp lệ và không lộ secret/admin', r.status === 200 && r.data.laws.length === 1 && r.data.questions.length === 12 && r.data.results.length === 1 && r.data.images && !r.data.secret && !r.data.admin);
   const backupPayload = r.data;
   await call('/api/admin/questions/delete-all', { method: 'POST' });
   await call('/api/admin/laws/' + lawsList[0].id, { method: 'DELETE' });
   ok('đã xoá tạm văn bản & câu hỏi', (await call('/api/admin/questions')).data.length === 0 && (await call('/api/admin/laws')).data.length === 0);
   r = await upload('/api/admin/restore', 'backup.json', JSON.stringify(backupPayload));
-  ok('khôi phục dữ liệu từ file sao lưu', r.status === 200 && r.data.laws === 1 && r.data.questions === 9 && r.data.results === 1, r.data);
-  ok('dữ liệu sau khôi phục đầy đủ', (await call('/api/admin/questions')).data.length === 9 && (await call('/api/admin/laws')).data.length === 1);
+  ok('khôi phục dữ liệu từ file sao lưu', r.status === 200 && r.data.laws === 1 && r.data.questions === 12 && r.data.results === 1, r.data);
+  ok('dữ liệu sau khôi phục đầy đủ', (await call('/api/admin/questions')).data.length === 12 && (await call('/api/admin/laws')).data.length === 1);
 
   server.close();
   console.log(`\nTất cả ${pass} kiểm tra đều đạt.`);

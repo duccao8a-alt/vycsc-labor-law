@@ -57,3 +57,28 @@ table.a-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 .modal.wide { max-width: 760px; }
 .gen-item { border: 2px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; background: #fafbfd; }
 .gen-item-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+
+/* Ô nhập mật khẩu có nút con mắt hiện/ẩn (thân thiện cả điện thoại & máy tính) */
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap .a-in { padding-right: 48px; }
+.pw-toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 40px; height: 40px; border: none; border-radius: 10px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background .15s, color .15s;
+}
+.pw-toggle:hover { background: #eef3fb; color: var(--primary); }
+.pw-toggle[aria-pressed="true"] { color: var(--primary); }
+
+@media (max-width: 600px) {
+  .a-top-inner { padding: 10px 12px; gap: 8px; }
+  .a-top h1 { font-size: 1.05rem; }
+  .a-main { padding: 14px 12px 48px; }
+  .a-card { padding: 16px 14px; border-radius: 14px; }
+  .a-tab { padding: 12px 12px; font-size: .92rem; }
+  .pw-toggle { width: 44px; height: 44px; right: 2px; }
+  .pw-wrap .a-in { padding-right: 50px; }
+  .opt-edit { gap: 6px; }
+  .opt-edit .l { width: 28px; height: 28px; font-size: .9rem; }
+}
