@@ -99,7 +99,6 @@
     wrap.appendChild(h('section', { class: 'card hero' },
       h('div', { class: 'hero-ribbon', 'aria-hidden': 'true' }),
       h('div', { class: 'hero-body' },
-        h('div', { class: 'hero-kicker' }, h('span', { class: 'kicker-star', 'aria-hidden': 'true' }, '★'), ' ', settings.heroKicker),
         h('h1', { class: 'hero-title' }, settings.heroTitle),
         h('div', { class: 'mode-grid' },
           h('a', { class: 'mode-btn primary', href: '#/tra-cuu' },
@@ -157,38 +156,86 @@
     return out;
   }
 
+  var KEY_NUM_RE = /(\b\d{1,2}h\d{2}\s*[–\-]\s*\d{1,2}h\d{2}\b|\b\d{1,2}h\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b(?:Mẫu\s+\d+[a-z]?)\b|\b\d+(?:[.,]\d+)*\s*(?:°C|%|giờ|phút|ngày làm việc|ngày nghỉ|ngày|tháng|năm|tuần|lần|triệu đồng|nghìn đồng|đồng)\b)/gi;
+
+  function renderRichText(text, tokens) {
+    var s = String(text || '');
+    // Tách nhãn đầu mục dạng "Lái xe: ...", "Khẩn cấp: ..." để in đậm theo chuẩn văn bản văn phòng
+    var out = [];
+    var labelMatch = /^([^:.!?]{2,42}:)(\s+)(.+)$/.exec(s);
+    var body = s;
+    if (labelMatch) {
+      out.push(h('strong', { class: 'doc-label' }, highlight(labelMatch[1], tokens)));
+      out.push(labelMatch[2]);
+      body = labelMatch[3];
+    }
+    // In đậm mốc giờ, ngày, số lượng, tỷ lệ, mã mẫu biểu quan trọng
+    KEY_NUM_RE.lastIndex = 0;
+    var last = 0;
+    var m;
+    while ((m = KEY_NUM_RE.exec(body)) !== null) {
+      if (m.index > last) out.push.apply(out, highlight(body.slice(last, m.index), tokens));
+      out.push(h('strong', { class: 'doc-em' }, highlight(m[0], tokens)));
+      last = m.index + m[0].length;
+    }
+    if (last < body.length) out.push.apply(out, highlight(body.slice(last), tokens));
+    return out;
+  }
+
   function renderContent(content, tokens) {
     var box = h('div', { class: 'article-body' });
-    var lines = String(content || '').split('\n');
+    var rawLines = String(content || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
     var i = 0;
-    while (i < lines.length) {
-      var line = lines[i].trim();
-      if (!line) { i++; continue; }
+    var blocks = [];
+
+    while (i < rawLines.length) {
+      var line = rawLines[i];
       if (line.charAt(0) === '|') {
         var rows = [];
-        while (i < lines.length && lines[i].trim().charAt(0) === '|') {
-          rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }));
+        while (i < rawLines.length && rawLines[i].charAt(0) === '|') {
+          rows.push(rawLines[i].replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }));
           i++;
         }
-        var head = rows.shift();
-        box.appendChild(h('div', { style: { overflowX: 'auto' } }, h('table', null,
-          h('thead', null, h('tr', null, head.map(function (c) { return h('th', null, highlight(c, tokens)); }))),
-          h('tbody', null, rows.map(function (r) { return h('tr', null, r.map(function (c) { return h('td', null, highlight(c, tokens)); })); })))));
+        blocks.push({ type: 'table', rows: rows });
         continue;
       }
       if (/^[-•–]\s+/.test(line)) {
         var items = [];
-        while (i < lines.length && /^[-•–]\s+/.test(lines[i].trim())) {
-          items.push(lines[i].trim().replace(/^[-•–]\s+/, ''));
+        while (i < rawLines.length && /^[-•–]\s+/.test(rawLines[i])) {
+          items.push(rawLines[i].replace(/^[-•–]\s+/, ''));
           i++;
         }
-        box.appendChild(h('ul', null, items.map(function (t) { return h('li', null, highlight(t, tokens)); })));
+        blocks.push({ type: 'list', items: items });
         continue;
       }
-      var sub = /^([a-zđ]|[ivx]+)[.)]\s/.test(line) || /^\d+\.\d+/.test(line);
-      box.appendChild(h('p', { class: sub ? 'sub' : '' }, highlight(line, tokens)));
+      var sub = /^([a-zđ]|[ivx]+)[.)]\s/i.test(line) || /^\d+\.\d+/.test(line);
+      blocks.push({ type: 'para', text: line, sub: sub });
       i++;
     }
+
+    // Nếu đoạn nội dung gồm nhiều ý ngắn nối tiếp (2+ đoạn văn thường), trình bày dạng danh sách gạch đầu dòng chuẩn văn phòng
+    var paraCount = blocks.filter(function (b) { return b.type === 'para' && !b.sub; }).length;
+    var useAutoBullets = paraCount >= 2 && blocks.every(function (b) { return b.type === 'para' && !b.sub; });
+
+    if (useAutoBullets) {
+      box.appendChild(h('ul', { class: 'doc-list' }, blocks.map(function (b) {
+        return h('li', null, renderRichText(b.text, tokens));
+      })));
+      return box;
+    }
+
+    blocks.forEach(function (b) {
+      if (b.type === 'table') {
+        var head = b.rows.shift();
+        box.appendChild(h('div', { style: { overflowX: 'auto' } }, h('table', null,
+          h('thead', null, h('tr', null, head.map(function (c) { return h('th', null, highlight(c, tokens)); }))),
+          h('tbody', null, b.rows.map(function (r) { return h('tr', null, r.map(function (c) { return h('td', null, renderRichText(c, tokens)); })); })))));
+      } else if (b.type === 'list') {
+        box.appendChild(h('ul', { class: 'doc-list' }, b.items.map(function (t) { return h('li', null, renderRichText(t, tokens)); })));
+      } else {
+        box.appendChild(h('p', { class: b.sub ? 'sub' : '' }, renderRichText(b.text, tokens)));
+      }
+    });
     return box;
   }
 
@@ -197,13 +244,32 @@
   }
 
   function cleanArticleContent(content) {
-    return String(content || '')
+    var rawLines = String(content || '')
+      .replace(/\r/g, '')
       .split('\n')
       .map(function (line) {
-        return line.replace(/^\s*(?:Trả lời|TRẢ LỜI)\s*[.:\-–]\s*/i, '');
+        var s = line.trim();
+        s = s.replace(/^(?:Trả lời|TRẢ LỜI)\s*[.:\-–]\s*/i, '');
+        if (/^\(\s*Điều\s+\d+[^)]*\)\s*\.?$/i.test(s)) return '';
+        s = s.replace(/\s*\(\s*Điều\s+\d+[^)]*\)\s*\.?$/i, '').trim();
+        return s;
       })
-      .join('\n')
-      .trim();
+      .filter(Boolean);
+
+    // Nối lại các dòng bị ngắt lưng chừng từ PDF hẹp để văn bản trải đầy đủ chiều ngang, không xuống dòng lửng lơ
+    var joined = [];
+    for (var i = 0; i < rawLines.length; i++) {
+      var line = rawLines[i];
+      var prev = joined[joined.length - 1];
+      var isStructuredLine = /^[-•–|]/.test(line) || /^([a-zđ]|[ivx]+|\d+)[.)]\s/i.test(line) || /^[^:.!?]{2,42}:\s+\S/.test(line);
+      var prevEndsClean = prev && /[.!?:;…]$/.test(prev);
+      if (prev && !prevEndsClean && !prev.startsWith('|') && !isStructuredLine) {
+        joined[joined.length - 1] = prev + ' ' + line;
+      } else {
+        joined.push(line);
+      }
+    }
+    return joined.join('\n').trim();
   }
 
   var FAQ_PATTERNS = [

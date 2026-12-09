@@ -66,6 +66,9 @@ async function fileToText(file) {
 const STRUCT_LINE = /^(Điều|ĐIỀU|Chương|CHƯƠNG|Mục|MỤC|Phần|PHẦN|Câu|CÂU)\s+[\dIVXLC]+|^(\d+|[a-zđ])[.)]\s|^[-•–]\s/;
 const STANDALONE_PAGE_RE = /^(?:(?:Trang|TRANG|Page)\s*\d{1,4}(?:\s*\/\s*\d{1,4})?|\d{1,4}|[-–—]\s*\d{1,4}\s*[-–—]|\(\s*\d{1,4}\s*\))$/;
 const TOC_HEADING_RE = /^MỤC\s+LỤC(?:\s*\(tiếp(?:\s+theo)?\))?\s*:?$/i;
+const CITATION_PAREN_RE = /^\(\s*Điều\s+\d+[^)]*\)\s*\.?$/i;
+const TRAILING_CITATION_RE = /\s*\(\s*Điều\s+\d+[^)]*\)\s*\.?$/i;
+const LABEL_LINE_RE = /^[^:.!?]{2,42}:\s+\S/;
 
 // PDF thường ngắt dòng giữa câu và xen số trang: bỏ số trang đứng riêng và nối các dòng cùng đoạn.
 function joinPdfLines(text) {
@@ -77,7 +80,19 @@ function joinPdfLines(text) {
   const out = [];
   for (const line of lines) {
     const prev = out[out.length - 1];
-    if (prev && !/[.:;!?]$/.test(prev) && !STRUCT_LINE.test(line) && !TOC_HEADING_RE.test(prev) && !TOC_HEADING_RE.test(line) && prev.length > 60) {
+    const shouldJoin =
+      prev &&
+      !/[.:;!?…]$/.test(prev) &&
+      !STRUCT_LINE.test(prev) &&
+      !STRUCT_LINE.test(line) &&
+      !TOC_HEADING_RE.test(prev) &&
+      !TOC_HEADING_RE.test(line) &&
+      !CITATION_PAREN_RE.test(line) &&
+      !LABEL_LINE_RE.test(line) &&
+      !line.startsWith('|') &&
+      !prev.startsWith('|') &&
+      prev.length >= 20;
+    if (shouldJoin) {
       out[out.length - 1] = prev + ' ' + line;
     } else {
       out.push(line);
@@ -289,7 +304,9 @@ function parseLawText(text, fallbackTitle) {
   };
   const addText = (line) => {
     if (!curArt) newArticle('Phần mở đầu');
-    const cleanedLine = String(line || '').replace(/^(?:Trả lời|TRẢ LỜI)\s*[.:\-–]\s*/i, '').trim();
+    let cleanedLine = String(line || '').replace(/^(?:Trả lời|TRẢ LỜI)\s*[.:\-–]\s*/i, '').trim();
+    if (!cleanedLine || CITATION_PAREN_RE.test(cleanedLine)) return;
+    cleanedLine = cleanedLine.replace(TRAILING_CITATION_RE, '').trim();
     if (!cleanedLine) return;
     curArt.content += (curArt.content ? '\n' : '') + cleanedLine;
   };

@@ -148,7 +148,7 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 16
   color: var(--primary); font-weight: 700; letter-spacing: .02em; font-size: 0.92rem; text-transform: uppercase;
 }
 .kicker-star { color: var(--youth-red); font-size: 1rem; line-height: 1; }
-.hero-title { font-size: 2.5rem; font-weight: 800; margin: 16px 0 26px; letter-spacing: -.01em; color: var(--ink); }
+.hero-title { font-size: 2.5rem; font-weight: 800; margin: 4px 0 28px; letter-spacing: -.01em; color: var(--ink); }
 .youth-divider {
   width: 84px; height: 5px; border-radius: 99px; margin: 0 auto 16px;
   background: linear-gradient(90deg, var(--youth-red) 0%, var(--youth-gold) 50%, var(--youth-blue) 100%);
@@ -247,10 +247,29 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 16
 .article > summary::after { content: '＋'; color: var(--primary); font-weight: 800; flex: none; }
 .article[open] > summary::after { content: '－'; }
 .article[open] > summary { background: #f3f7ff; }
-.article-body { padding: 14px 18px 18px; border-top: 1px solid var(--line); }
-.article-body p { margin: 0 0 10px; }
+.article-body { padding: 14px 18px 18px; border-top: 1px solid var(--line); line-height: 1.65; }
+.article-body p { margin: 0 0 10px; text-align: justify; }
+.article-body p:last-child { margin-bottom: 0; }
 .article-body p.sub { padding-left: 18px; }
 .article-body ul { margin: 0 0 10px; padding-left: 24px; }
+.article-body ul.doc-list { list-style: none; padding-left: 0; margin: 2px 0; }
+.article-body ul.doc-list li {
+  position: relative;
+  padding-left: 20px;
+  margin-bottom: 10px;
+  text-align: justify;
+}
+.article-body ul.doc-list li:last-child { margin-bottom: 0; }
+.article-body ul.doc-list li::before {
+  content: '–';
+  position: absolute;
+  left: 2px;
+  top: 0;
+  color: var(--primary);
+  font-weight: 800;
+}
+.doc-label { color: var(--primary); font-weight: 700; }
+.doc-em { color: var(--ink); font-weight: 700; }
 .article-body table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; font-size: 0.95rem; }
 .article-body th, .article-body td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
 .article-body th { background: #eef3fb; }
