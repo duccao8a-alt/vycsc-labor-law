@@ -101,7 +101,7 @@ async function main() {
     'Phần 3. Trang phục, tác phong18',
     'Phần 1. Giờ làm việc',
     'Câu 1. Giờ làm việc hành chính là mấy giờ?',
-    'Giờ làm việc hành chính từ 8h00 đến 17h00, nghỉ trưa 1 giờ.',
+    'Trả lời. Giờ làm việc hành chính từ 8h00 đến 17h00, nghỉ trưa 1 giờ.',
     '8',
     'Phần 1. Giờ làm việc',
     'Câu 2. Bộ phận làm theo ca thì giờ giấc thế nào?',
@@ -120,7 +120,7 @@ async function main() {
   const hbAllText = JSON.stringify(hbLaw);
   ok('sổ tay bỏ hoàn toàn mục lục trùng lặp và gộp header trang lặp (chỉ còn 2 phần thật)', r.status === 200 && hbLaw.sections.length === 2, hbLaw && hbLaw.sections.map((s) => s.title));
   ok('tiêu đề phần sổ tay không dính số trang', hbLaw.sections[0].title === 'Phần 1. Giờ làm việc' && hbLaw.sections[1].title === 'Phần 2. Nghỉ phép, nghỉ việc riêng', hbLaw.sections.map((s) => s.title));
-  ok('sổ tay bỏ chữ "Câu 1."/"Câu 2." ở tiêu đề mục và không còn số trang rời', hbLaw.sections[0].articles.length === 2 && hbLaw.sections[0].articles[0].title === 'Giờ làm việc hành chính là mấy giờ?' && hbLaw.sections[0].articles[1].title === 'Bộ phận làm theo ca thì giờ giấc thế nào?' && hbLaw.sections[1].articles.length === 2 && !/Mục lục/i.test(hbAllText) && !hbLaw.sections[1].articles[0].content.split('\n').includes('13'), hbLaw.sections);
+  ok('sổ tay bỏ chữ "Câu 1."/"Câu 2." ở tiêu đề mục, bỏ chữ "Trả lời." và không còn số trang rời', hbLaw.sections[0].articles.length === 2 && hbLaw.sections[0].articles[0].title === 'Giờ làm việc hành chính là mấy giờ?' && hbLaw.sections[0].articles[0].content.startsWith('Giờ làm việc hành chính') && hbLaw.sections[0].articles[1].title === 'Bộ phận làm theo ca thì giờ giấc thế nào?' && hbLaw.sections[1].articles.length === 2 && !/Mục lục/i.test(hbAllText) && !hbLaw.sections[1].articles[0].content.split('\n').includes('13'), hbLaw.sections);
   // Xoá văn bản sổ tay thử nghiệm để không ảnh hưởng đếm số văn bản ở các bước test dưới
   await call('/api/admin/laws/' + hbLaw.id, { method: 'DELETE' });
 
@@ -290,6 +290,8 @@ async function main() {
   ok('admin.js đã bỏ cảnh báo Render / trạng thái lưu cục bộ', !/UPSTASH_REDIS_REST_URL|Trạng thái lưu trữ/i.test(adminJs));
   ok('admin.js có nút con mắt hiện/ẩn mật khẩu cho đăng nhập và đổi mật khẩu', adminJs.includes('pw-toggle') && (adminJs.match(/pwWrap\((?:pass|cur|nw|nw2)\)/g) || []).length === 4);
   ok('admin.js cho phép chọn file .xlsx ở mục Tự động đọc & tạo câu hỏi', adminJs.includes("accept: '.xlsx,.csv,.docx,.pdf,.txt,.md,.json'"));
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
+  ok('app.js có ô tìm kiếm chữ mờ "Tra cứu", mục "Các câu hỏi thường gặp", bỏ chữ "Trả lời." và bảng xếp hạng gọn không có cột Kết quả', appJs.includes("placeholder: 'Tra cứu'") && appJs.includes("'Các câu hỏi thường gặp'") && appJs.includes('cleanArticleContent') && !appJs.includes("'Kết quả'") && appJs.includes('String(r.score)'));
 
   r = await call('/api/admin/backup');
   ok('tải bản sao lưu JSON hợp lệ và không lộ secret/admin', r.status === 200 && r.data.laws.length === 1 && r.data.questions.length === 12 && r.data.results.length === 1 && r.data.images && !r.data.secret && !r.data.admin);

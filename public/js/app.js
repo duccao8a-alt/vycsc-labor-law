@@ -48,12 +48,13 @@
   async function loadSettings() {
     settings = await api('/api/settings');
     UI.applyTheme(settings);
-    document.getElementById('brandName').textContent = settings.siteName;
-    document.getElementById('brandOrg').textContent = settings.orgName;
+    document.getElementById('brandName').textContent = settings.orgName || 'Trung tâm Hỗ trợ thanh thiếu nhi Việt Nam';
+    var brandOrg = document.getElementById('brandOrg');
+    if (brandOrg) brandOrg.hidden = true;
     var logo = document.getElementById('brandLogo');
     logo.src = settings.logo || '/img/logo-default.svg';
     logo.style.background = settings.logo ? 'transparent' : '';
-    document.title = settings.siteName + ' – ' + settings.orgName;
+    document.title = (settings.heroTitle || 'Nội quy lao động') + ' – ' + (settings.orgName || 'VYCSC');
     var footer = document.getElementById('footer');
     clear(footer);
     if (settings.footerText) {
@@ -70,16 +71,11 @@
     var resumeSlot = h('div', null);
     wrap.appendChild(resumeSlot);
 
-    var bannerNode = settings.heroImage
-      ? h('div', { class: 'hero-banner-wrap' }, h('img', { class: 'hero-banner', src: settings.heroImage, alt: 'Banner ' + settings.orgName }))
-      : h('div', { class: 'hero-ribbon', 'aria-hidden': 'true' });
-
     wrap.appendChild(h('section', { class: 'card hero' },
-      bannerNode,
+      h('div', { class: 'hero-ribbon', 'aria-hidden': 'true' }),
       h('div', { class: 'hero-body' },
         h('div', { class: 'hero-kicker' }, h('span', { class: 'kicker-star', 'aria-hidden': 'true' }, '★'), ' ', settings.heroKicker),
         h('h1', { class: 'hero-title' }, settings.heroTitle),
-        h('p', { class: 'hero-sub' }, settings.heroSubtitle),
         h('div', { class: 'mode-grid' },
           h('a', { class: 'mode-btn primary', href: '#/tra-cuu' },
             h('span', { class: 'mode-title' }, settings.lookupTitle),
@@ -175,12 +171,71 @@
     return String(title || '').replace(/^Câu\s+\d+\s*[.:)\-–]?\s*/i, '').trim() || String(title || '');
   }
 
+  function cleanArticleContent(content) {
+    return String(content || '')
+      .split('\n')
+      .map(function (line) {
+        return line.replace(/^\s*(?:Trả lời|TRẢ LỜI)\s*[.:\-–]\s*/i, '');
+      })
+      .join('\n')
+      .trim();
+  }
+
+  var FAQ_PATTERNS = [
+    /gio lam viec hanh chinh/,
+    /cham cong/,
+    /nghi phep bao nhieu/,
+    /thu tuc|xin nghi/,
+    /nghi viec rieng/,
+    /trang phuc/,
+    /lam them gio/,
+    /tu y nghi/,
+    /ky luat/,
+    /bao truoc/
+  ];
+
+  function buildFaqArticles(sections) {
+    var all = [];
+    sections.forEach(function (sec) {
+      (sec.articles || []).forEach(function (a) {
+        if (a && a.title && a.title !== 'Phần mở đầu') all.push(a);
+      });
+    });
+    if (!all.length) return [];
+    var picked = [];
+    var seen = {};
+    function take(a) {
+      var k = UI.foldChars(a.title);
+      if (seen[k]) return false;
+      seen[k] = true;
+      picked.push(Object.assign({}, a));
+      return true;
+    }
+    FAQ_PATTERNS.forEach(function (re) {
+      if (picked.length >= 10) return;
+      for (var i = 0; i < all.length; i++) {
+        if (re.test(UI.foldChars(all[i].title)) && take(all[i])) break;
+      }
+    });
+    if (picked.length < 6) {
+      sections.forEach(function (sec) {
+        if (picked.length >= 8) return;
+        var arts = sec.articles || [];
+        if (arts[0] && arts[0].title !== 'Phần mở đầu') take(arts[0]);
+      });
+    }
+    return picked;
+  }
+
   function normalizeLawsForDisplay(list) {
     return (list || []).map(function (doc) {
       var merged = [];
       (doc.sections || []).forEach(function (sec) {
         var arts = (sec.articles || []).map(function (a) {
-          return Object.assign({}, a, { title: cleanArticleTitle(a.title) });
+          return Object.assign({}, a, {
+            title: cleanArticleTitle(a.title),
+            content: cleanArticleContent(a.content)
+          });
         });
         var prev = merged[merged.length - 1];
         if (prev && UI.foldChars(prev.title) === UI.foldChars(sec.title)) {
@@ -189,6 +244,30 @@
           merged.push(Object.assign({}, sec, { articles: arts }));
         }
       });
+
+      // Xoá mục bìa "Nội dung chính" (chỉ chứa "Phần mở đầu") khi đã có các phần nội dung thật
+      if (merged.length > 1) {
+        merged = merged.filter(function (s) {
+          var isCover = UI.foldChars(s.title) === 'noi dung chinh' && s.articles.length === 1 && UI.foldChars(s.articles[0].title) === 'phan mo dau';
+          return !isCover;
+        });
+      }
+
+      // Đưa / tạo mục "Các câu hỏi thường gặp" ở đầu mục lục
+      var faqIdx = merged.findIndex(function (s) {
+        var f = UI.foldChars(s.title);
+        return f === 'cac cau hoi thuong gap' || f === 'nhung cau hay hoi nhat';
+      });
+      if (faqIdx >= 0) {
+        var existingFaq = Object.assign({}, merged.splice(faqIdx, 1)[0], { title: 'Các câu hỏi thường gặp' });
+        merged.unshift(existingFaq);
+      } else {
+        var faqArts = buildFaqArticles(merged);
+        if (faqArts.length) {
+          merged.unshift({ id: 'faq-' + (doc.id || '0'), title: 'Các câu hỏi thường gặp', articles: faqArts, _isAutoFaq: true });
+        }
+      }
+
       return Object.assign({}, doc, { sections: merged });
     });
   }
@@ -211,7 +290,7 @@
     }
     if (st.docIdx >= laws.length) st.docIdx = 0;
 
-    var searchInput = h('input', { type: 'search', id: 'q', placeholder: 'Nhập từ khoá cần tìm, ví dụ: nghỉ phép, kỷ luật, lương...', autocomplete: 'off', value: st.q, 'aria-label': 'Tìm kiếm' });
+    var searchInput = h('input', { type: 'search', id: 'q', placeholder: 'Tra cứu', autocomplete: 'off', value: st.q, 'aria-label': 'Tra cứu' });
     var clearBtn = h('button', { class: 'search-clear', type: 'button', 'aria-label': 'Xoá tìm kiếm', hidden: !st.q, onclick: function () { st.q = ''; searchInput.value = ''; clearBtn.hidden = true; refresh(); searchInput.focus(); } }, '✕');
     var tabs = h('div', { class: 'doc-tabs' });
     var layout = h('div', { class: 'lookup' });
@@ -252,6 +331,7 @@
         var results = [];
         laws.forEach(function (d) {
           d.sections.forEach(function (s) {
+            if (s._isAutoFaq) return;
             s.articles.forEach(function (a) {
               var hay = UI.foldChars(a.title + ' \n ' + a.content);
               if (tokens.every(function (t) { return hay.indexOf(t) !== -1; })) results.push({ d: d, s: s, a: a, title: UI.foldChars(a.title) });
@@ -303,9 +383,6 @@
     });
 
     setView(h('div', null,
-      h('div', { class: 'page-head' },
-        h('a', { class: 'btn btn-secondary btn-sm', href: '#/' }, '← Trang chủ'),
-        h('h1', null, settings.lookupTitle === 'TRA CỨU' ? 'Tra cứu Luật Lao động' : settings.lookupTitle)),
       h('div', { class: 'search-box' }, searchInput, clearBtn),
       tabs, layout));
     refresh();
@@ -632,27 +709,25 @@
       body = h('div', { style: { overflowX: 'auto' } },
         h('table', { class: 'lb-table' },
           h('thead', null, h('tr', null,
-            h('th', null, 'Hạng'),
-            h('th', null, 'Họ và tên'),
-            h('th', null, 'Điểm'),
-            h('th', null, 'Thời gian'),
-            h('th', null, 'Kết quả'))),
+            h('th', { class: 'col-rank' }, 'Hạng'),
+            h('th', { class: 'col-name' }, 'Họ và tên'),
+            h('th', { class: 'col-score' }, 'Điểm'),
+            h('th', { class: 'col-time' }, 'Thời gian'))),
           h('tbody', null, list.map(function (r) {
             return h('tr', null,
-              h('td', { class: 'num' }, r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : String(r.rank)),
-              h('td', null, h('b', null, r.name)),
-              h('td', { class: 'num' }, r.score + '/' + r.total),
-              h('td', { class: 'num' }, UI.fmtDuration(r.durationSec)),
-              h('td', { class: 'num' }, h('span', { class: 'rv-badge ' + (r.passed ? 'ok' : 'bad') }, r.passed ? 'Đạt' : 'Chưa đạt')));
+              h('td', { class: 'num col-rank' }, r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : String(r.rank)),
+              h('td', { class: 'col-name' }, h('b', null, r.name)),
+              h('td', { class: 'num col-score' }, String(r.score)),
+              h('td', { class: 'num col-time' }, UI.fmtDuration(r.durationSec)));
           }))));
     }
 
-    setView(h('div', null,
+    setView(h('div', { class: 'lb-wrap' },
       h('div', { class: 'page-head' },
         h('a', { class: 'btn btn-secondary btn-sm', href: '#/' }, '← Trang chủ'),
         h('h1', null, 'Bảng xếp hạng'),
         h('a', { class: 'btn btn-primary btn-sm', href: '#/kiem-tra' }, 'Làm bài kiểm tra')),
-      h('div', { class: 'card' }, body)));
+      h('div', { class: 'card lb-card' }, body)));
   }
 
   /* ============================== Điều hướng ============================== */

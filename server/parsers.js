@@ -289,7 +289,9 @@ function parseLawText(text, fallbackTitle) {
   };
   const addText = (line) => {
     if (!curArt) newArticle('Phần mở đầu');
-    curArt.content += (curArt.content ? '\n' : '') + line;
+    const cleanedLine = String(line || '').replace(/^(?:Trả lời|TRẢ LỜI)\s*[.:\-–]\s*/i, '').trim();
+    if (!cleanedLine) return;
+    curArt.content += (curArt.content ? '\n' : '') + cleanedLine;
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -360,13 +362,14 @@ function parseLawText(text, fallbackTitle) {
   });
   const activeSections = filteredSections.length ? filteredSections : sections;
 
-  // Bỏ phần mở đầu quá ngắn (tiêu đề, quốc hiệu...) nếu sau đó đã có điều/câu hỏi
+  // Bỏ phần bìa / mở đầu ("Nội dung chính" -> "Phần mở đầu") nếu sau đó đã có các phần/điều thật
   const hasArticles = activeSections.some((s) => s.articles.some((a) => /^Điều |\?$/i.test(a.title)));
   if (hasArticles) {
     const first = activeSections[0];
     if (first && first.articles.length && first.articles[0].title === 'Phần mở đầu') {
       const pre = first.articles[0];
-      if (pre.content.length < 400 && !/^Điều /.test(pre.title)) {
+      const isCoverSection = norm(first.title) === 'noi dung chinh' && first.articles.length === 1 && activeSections.length > 1;
+      if (isCoverSection || (pre.content.length < 400 && !/^Điều /.test(pre.title))) {
         first.articles.shift();
         if (!first.articles.length) activeSections.shift();
       } else {

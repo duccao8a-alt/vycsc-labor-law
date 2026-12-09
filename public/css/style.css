@@ -148,7 +148,7 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 16
   color: var(--primary); font-weight: 700; letter-spacing: .02em; font-size: 0.92rem; text-transform: uppercase;
 }
 .kicker-star { color: var(--youth-red); font-size: 1rem; line-height: 1; }
-.hero-title { font-size: 2.5rem; font-weight: 800; margin: 16px 0 12px; letter-spacing: -.01em; color: var(--ink); }
+.hero-title { font-size: 2.5rem; font-weight: 800; margin: 16px 0 26px; letter-spacing: -.01em; color: var(--ink); }
 .youth-divider {
   width: 84px; height: 5px; border-radius: 99px; margin: 0 auto 16px;
   background: linear-gradient(90deg, var(--youth-red) 0%, var(--youth-gold) 50%, var(--youth-blue) 100%);
@@ -277,10 +277,20 @@ mark { background: #ffe58a; color: inherit; border-radius: 4px; padding: 0 2px; 
 .date-row .input:first-child { flex: 1; min-width: 0; }
 .year-select { flex: none; width: 150px; cursor: pointer; }
 .label-hint { font-weight: 500; color: var(--muted); font-size: .88rem; }
-.lb-table { width: 100%; border-collapse: collapse; }
-.lb-table th, .lb-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; }
-.lb-table th { background: #f3f7ff; font-size: .9rem; color: var(--muted); }
-.lb-table td.num, .lb-table th:first-child, .lb-table th:nth-child(3), .lb-table th:nth-child(4), .lb-table th:nth-child(5) { text-align: center; white-space: nowrap; }
+.lb-wrap { max-width: 700px; margin: 0 auto; }
+.lb-card { padding: 18px 20px; }
+.lb-table { width: 100%; border-collapse: collapse; table-layout: auto; }
+.lb-table th, .lb-table td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.lb-table tbody tr:last-child td { border-bottom: none; }
+.lb-table tbody tr:hover { background: #f8fbff; }
+.lb-table th { background: #f3f7ff; font-size: .88rem; font-weight: 700; color: var(--muted); }
+.lb-table th:first-child { border-radius: 10px 0 0 10px; }
+.lb-table th:last-child { border-radius: 0 10px 10px 0; }
+.lb-table .col-rank { width: 64px; text-align: center; white-space: nowrap; }
+.lb-table .col-name { text-align: left; padding-right: 12px; }
+.lb-table .col-score { width: 82px; text-align: center; white-space: nowrap; font-weight: 800; color: var(--primary); }
+.lb-table .col-time { width: 150px; text-align: center; white-space: nowrap; color: #2a3750; }
+.lb-table td.num { text-align: center; white-space: nowrap; }
 .form-actions { display: flex; gap: 12px; margin-top: 26px; }
 .form-actions .btn { flex: 1; }
 .quiz-info { background: #f3f7ff; border-radius: 14px; padding: 12px 16px; margin-bottom: 22px; font-size: .95rem; }
@@ -387,8 +397,8 @@ mark { background: #ffe58a; color: inherit; border-radius: 4px; padding: 0 2px; 
   .q-nav .btn { flex: 1; padding: 10px 8px; white-space: nowrap; }
 }
 @media (max-width: 600px) {
-  .brand-logo { width: 48px; height: 48px; }
-  .brand-name { font-size: 1.15rem; }
+  .brand-logo { width: 46px; height: 46px; }
+  .brand-name { font-size: 1rem; line-height: 1.25; }
   .brand-org { font-size: .8rem; }
   .font-btn { min-width: 46px; height: 44px; padding: 0 10px; border-radius: 12px; }
   .font-btn .zoom-icon { width: 20px; height: 20px; }
@@ -400,6 +410,11 @@ mark { background: #ffe58a; color: inherit; border-radius: 4px; padding: 0 2px; 
   .mode-grid { grid-template-columns: 1fr; }
   .mode-btn { min-height: 130px; }
   .card { padding: 22px 16px; }
+  .lb-card { padding: 12px 10px; }
+  .lb-table th, .lb-table td { padding: 9px 6px; font-size: .92rem; }
+  .lb-table .col-rank { width: 46px; }
+  .lb-table .col-score { width: 58px; }
+  .lb-table .col-time { width: auto; }
   .q-panel { padding: 18px 14px; }
   .score-big { font-size: 3.2rem; }
   .q-grid { grid-template-columns: repeat(5, 1fr); }
