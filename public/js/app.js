@@ -79,7 +79,6 @@
       h('div', { class: 'hero-body' },
         h('div', { class: 'hero-kicker' }, h('span', { class: 'kicker-star', 'aria-hidden': 'true' }, '★'), ' ', settings.heroKicker),
         h('h1', { class: 'hero-title' }, settings.heroTitle),
-        h('div', { class: 'youth-divider', 'aria-hidden': 'true' }),
         h('p', { class: 'hero-sub' }, settings.heroSubtitle),
         h('div', { class: 'mode-grid' },
           h('a', { class: 'mode-btn primary', href: '#/tra-cuu' },
@@ -87,26 +86,13 @@
             h('span', { class: 'mode-desc' }, settings.lookupDesc)),
           h('a', { class: 'mode-btn accent', href: '#/kiem-tra' },
             h('span', { class: 'mode-title' }, settings.quizTitle),
-            h('span', { class: 'mode-desc' }, quizDesc))),
-        h('div', { class: 'home-links' },
-          h('a', { class: 'home-link', href: '#/bang-xep-hang' }, '🏆 Xem bảng xếp hạng')))));
+            h('span', { class: 'mode-desc' }, quizDesc))))));
 
-    wrap.appendChild(h('section', { class: 'feature-strip', 'aria-label': 'Tiện ích nổi bật' },
-      h('a', { class: 'feature-card blue', href: '#/tra-cuu' },
-        h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '📘'),
-        h('div', { class: 'feature-text' },
-          h('h3', null, 'Tra cứu văn bản rõ ràng'),
-          h('p', null, settings.lawCount > 0 ? 'Hiện có ' + settings.lawCount + ' văn bản đã cập nhật, tìm kiếm nhanh theo từ khóa.' : 'Phân chia mạch lạc theo từng Chương, Mục và Điều khoản.'))),
-      h('a', { class: 'feature-card green', href: '#/kiem-tra' },
-        h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '📝'),
-        h('div', { class: 'feature-text' },
-          h('h3', null, 'Kiểm tra & chấm điểm ngay'),
-          h('p', null, q.available ? q.numQuestions + ' câu trắc nghiệm · ' + q.durationMinutes + ' phút · Đảo câu hỏi & đáp án ngẫu nhiên.' : 'Trắc nghiệm nhiều đáp án, tự động đảo câu hỏi và đáp án.'))),
+    wrap.appendChild(h('section', { class: 'feature-strip feature-single', 'aria-label': 'Bảng xếp hạng' },
       h('a', { class: 'feature-card gold', href: '#/bang-xep-hang' },
         h('div', { class: 'feature-ico', 'aria-hidden': 'true' }, '🏅'),
         h('div', { class: 'feature-text' },
-          h('h3', null, 'Bảng xếp hạng thi đua'),
-          h('p', null, 'Ghi nhận điểm cao nhất và thời gian hoàn thành nhanh nhất.')))));
+          h('h3', null, 'Bảng xếp hạng thi đua')))));
 
     setView(wrap);
 

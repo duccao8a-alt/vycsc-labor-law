@@ -478,14 +478,14 @@
     var lawSelect = h('select', { class: 'a-sel' });
     if (!laws.length) lawSelect.appendChild(h('option', { value: '' }, '-- Chưa có văn bản luật nào được tải lên --'));
     laws.forEach(function (l) { lawSelect.appendChild(h('option', { value: l.id }, l.title)); });
-    var genFileIn = h('input', { type: 'file', accept: '.docx,.pdf,.txt,.md,.json', hidden: true });
+    var genFileIn = h('input', { type: 'file', accept: '.xlsx,.csv,.docx,.pdf,.txt,.md,.json', hidden: true });
     var genFileLabel = h('span', { class: 'a-hint', style: { margin: 0 } }, 'Chưa chọn file');
-    var genFileBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: function () { genFileIn.click(); } }, 'Chọn file (.docx, .pdf, .txt)...');
+    var genFileBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', onclick: function () { genFileIn.click(); } }, 'Chọn file (.xlsx, .docx, .pdf, .txt)...');
     genFileIn.addEventListener('change', function () {
       genFileLabel.textContent = genFileIn.files[0] ? genFileIn.files[0].name : 'Chưa chọn file';
     });
     var genTextIn = h('textarea', { class: 'a-ta', style: { minHeight: '140px' }, placeholder: 'Dán nội dung sổ tay, luật lao động hoặc nội quy vào đây để hệ thống tự đọc và sinh nhiều câu hỏi trắc nghiệm...' });
-    var genCountIn = h('input', { class: 'a-in', type: 'number', min: '1', max: '200', value: '20', style: { maxWidth: '120px' } });
+    var genCountIn = h('input', { class: 'a-in', type: 'number', min: '1', max: '200', value: '50', style: { maxWidth: '120px' } });
     var genOptSel = h('select', { class: 'a-sel', style: { maxWidth: '180px' } },
       h('option', { value: '3' }, '3 đáp án (A, B, C)'),
       h('option', { value: '4', selected: true }, '4 đáp án (A, B, C, D)'),
@@ -508,7 +508,7 @@
 
     genBtn.addEventListener('click', async function () {
       clear(genReport);
-      var count = Math.min(200, Math.max(1, parseInt(genCountIn.value, 10) || 20));
+      var count = Math.min(200, Math.max(1, parseInt(genCountIn.value, 10) || 50));
       var optionCount = Math.min(5, Math.max(3, parseInt(genOptSel.value, 10) || 4));
       genBtn.disabled = true; genBtn.textContent = 'Đang đọc và tạo câu hỏi...';
       try {
@@ -616,7 +616,7 @@
 
     return h('div', null,
       h('div', { class: 'a-card' }, h('h2', null, 'Tự động đọc nội dung và tạo câu hỏi'),
-        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hệ thống tự động đọc nội dung văn bản / sổ tay (từ văn bản đã tải lên, file từ máy tính hoặc đoạn nội dung dán vào) và sinh tối đa 200 câu hỏi với 3–5 đáp án để bạn duyệt trước khi lưu.'),
+        h('p', { class: 'a-hint', style: { marginBottom: '12px' } }, 'Hỗ trợ đọc trực tiếp file ngân hàng đề Excel (.xlsx, .csv — gồm cả mẫu cố định “Cột D là đáp án đúng” với 4 phương án) hoặc tự đọc văn bản / sổ tay (.docx, .pdf, .txt) để sinh tối đa 200 câu hỏi cho bạn duyệt trước khi lưu.'),
         h('div', { class: 'a-row', style: { marginBottom: '12px' } },
           h('label', { class: 'a-check' }, srcRadios.law, 'Từ văn bản đã tải lên'),
           h('label', { class: 'a-check' }, srcRadios.file, 'Từ file trên máy tính'),

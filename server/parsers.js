@@ -112,22 +112,50 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
 }
 
+function cellToText(cell) {
+  if (!cell || cell.value == null) return '';
+  const v = cell.value;
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === 'object') {
+    if (Array.isArray(v.richText)) return v.richText.map((t) => t.text || '').join('');
+    if (v.result !== undefined && v.result !== null) return String(v.result);
+    if (typeof v.text === 'string') return v.text;
+  }
+  try { return cell.text || ''; } catch (_) { return ''; }
+}
+
+function sheetToRows(ws) {
+  const rows = [];
+  ws.eachRow({ includeEmpty: false }, (r) => {
+    const arr = [];
+    for (let i = 1; i <= r.cellCount; i++) arr.push(cellToText(r.getCell(i)));
+    rows.push(arr);
+  });
+  return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
 async function fileToRows(file) {
   const ext = extOf(file.originalname);
   if (ext === '.csv') return parseCsv(file.buffer.toString('utf8'));
   if (ext === '.xlsx') {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(file.buffer);
-    let best = null;
-    wb.eachSheet((ws) => { if (!best || ws.actualRowCount > best.actualRowCount) best = ws; });
-    if (!best) return [];
-    const rows = [];
-    best.eachRow({ includeEmpty: false }, (r) => {
-      const arr = [];
-      for (let i = 1; i <= r.cellCount; i++) arr.push(r.getCell(i).text || '');
-      rows.push(arr);
+    let bestStructured = null;
+    let bestLargest = null;
+    wb.eachSheet((ws) => {
+      const rows = sheetToRows(ws);
+      if (!rows.length) return;
+      const layout = detectRowLayout(rows);
+      if (layout.headerRow >= 0 && (!bestStructured || rows.length > bestStructured.length)) {
+        bestStructured = rows;
+      }
+      if (!bestLargest || rows.length > bestLargest.length) {
+        bestLargest = rows;
+      }
     });
-    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+    return bestStructured || bestLargest || [];
   }
   if (ext === '.xls') {
     throw new UserError('Chưa đọc được file .xls cũ. Vui lòng mở bằng Excel, chọn "Lưu thành" và lưu dạng .xlsx rồi tải lên.');
@@ -818,6 +846,7 @@ module.exports = {
   parseLawText,
   parseQuestionFile,
   questionsFromText,
+  fileToRows,
   makeQuestion,
   decodeFileName,
   norm,

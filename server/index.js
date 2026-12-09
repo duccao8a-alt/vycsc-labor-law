@@ -550,7 +550,7 @@ app.post('/api/admin/questions/paste', requireAdmin, wrap(async (req, res) => {
 
 app.post('/api/admin/questions/generate', requireAdmin, docUpload.single('file'), wrap(async (req, res) => {
   const b = req.body || {};
-  const count = Math.min(200, Math.max(1, parseInt(b.count || '20', 10) || 20));
+  const count = Math.min(200, Math.max(1, parseInt(b.count || '50', 10) || 50));
   const optionCount = Math.min(5, Math.max(3, parseInt(b.optionCount || '4', 10) || 4));
   const existingTexts = db.questions.map((q) => parsers.norm(q.text));
   let out;
@@ -558,9 +558,37 @@ app.post('/api/admin/questions/generate', requireAdmin, docUpload.single('file')
 
   if (req.file) {
     req.file.originalname = parsers.decodeFileName(req.file.originalname);
-    const parsed = await parsers.parseLawFile(req.file);
-    sourceTitle = parsed.title;
-    out = questionGenerator.generateQuestionsFromSections(parsed.sections, { count, optionCount, existingTexts });
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    sourceTitle = path.basename(req.file.originalname, ext);
+    if (ext === '.xlsx' || ext === '.csv') {
+      const parsedQ = await parsers.parseQuestionFile(req.file, false);
+      const seen = new Set(existingTexts);
+      const fresh = [];
+      for (const q of parsedQ.questions) {
+        const k = parsers.norm(q.text);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        fresh.push(q);
+      }
+      if (fresh.length) {
+        out = {
+          questions: fresh.slice(0, count),
+          totalCandidates: fresh.length,
+          optionCount: fresh[0].options.length
+        };
+      } else if (parsedQ.questions.length) {
+        return fail(res, 'Tất cả ' + parsedQ.questions.length + ' câu hỏi trong file Excel này đã có sẵn trong ngân hàng đề.');
+      } else {
+        // Nếu file Excel là bảng nội dung văn bản (không phải bảng ngân hàng câu hỏi) -> chuyển thành văn bản để sinh câu hỏi
+        const rows = await parsers.fileToRows(req.file);
+        const asText = (rows || []).map((r) => r.map(parsers.clean).filter(Boolean).join(': ')).filter(Boolean).join('\n');
+        out = questionGenerator.generateQuestionsFromText(asText, sourceTitle, { count, optionCount, existingTexts });
+      }
+    } else {
+      const parsed = await parsers.parseLawFile(req.file);
+      sourceTitle = parsed.title;
+      out = questionGenerator.generateQuestionsFromSections(parsed.sections, { count, optionCount, existingTexts });
+    }
   } else if (b.lawId) {
     const law = db.laws.find((l) => l.id === b.lawId);
     if (!law) return fail(res, 'Không tìm thấy văn bản đã chọn', 404);

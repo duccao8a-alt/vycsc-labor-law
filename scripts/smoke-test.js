@@ -182,6 +182,24 @@ async function main() {
   r = await call('/api/admin/questions/bulk-save', { method: 'POST', body: { questions: r.data.questions.slice(0, 2), mode: 'append' } });
   ok('lưu hàng loạt câu hỏi tự động tạo', r.status === 200 && r.data.added === 2 && r.data.total === 12, r.data);
 
+  // Kiểm tra đọc trực tiếp file .xlsx đúng cấu trúc 2 sheet & 12 cột của người dùng ở mục "Tự động đọc & tạo câu hỏi"
+  const wbReal = new ExcelJS.Workbook();
+  const wsReal1 = wbReal.addWorksheet('Ngan hang de thi');
+  wsReal1.addRow(['NGÂN HÀNG CÂU HỎI KIỂM TRA NỘI QUY LAO ĐỘNG (44 câu, lấy từ các câu quan trọng của sổ tay)']);
+  wsReal1.addRow(['Cột D là đáp án đúng. Web hiển thị 4 phương án theo thứ tự ngẫu nhiên.']);
+  wsReal1.addRow([]);
+  wsReal1.addRow(['Mã', 'Phần', 'Câu hỏi', 'Đáp án đúng', 'Phương án sai 1', 'Phương án sai 2', 'Phương án sai 3', 'Giải thích (hiện sau khi nộp bài)', 'Căn cứ', 'Câu số trong sổ tay', 'Trang sổ tay', 'Chỉ người lao động (HĐLĐ)']);
+  wsReal1.addRow(['T01', 'Phần 1. Giờ làm việc', 'Giờ làm việc buổi chiều theo giờ hành chính là:', '13h00 – 17h00', '13h30 – 17h30', '14h00 – 17h00', '13h00 – 16h30', 'Sáng 8h00 – 12h00, chiều 13h00 – 17h00, từ Thứ Hai đến Thứ Sáu.', 'Điều 3', 1, 8, '']);
+  wsReal1.addRow(['T43', 'Phần 6. Kỷ luật, hợp đồng', 'Người lao động ký hợp đồng không xác định thời hạn muốn nghỉ việc phải báo trước:', '45 ngày', '30 ngày', '60 ngày', '3 ngày làm việc', 'Hợp đồng dưới 12 tháng: 3 ngày làm việc; 12 – 36 tháng: 30 ngày; không xác định thời hạn: 45 ngày.', 'Điều 25', 51, 36, 'Có']);
+  const wsReal2 = wbReal.addWorksheet('Cau truc de de xuat');
+  wsReal2.addRow(['Phần', 'Số câu trong ngân hàng', 'Số câu mỗi đề (đề xuất)']);
+  wsReal2.addRow(['Phần 1. Giờ làm việc', 6, 2]);
+  const realBuf = Buffer.from(await wbReal.xlsx.writeBuffer());
+  r = await upload('/api/admin/questions/generate', 'ngan-hang-de-thi.xlsx', realBuf, { count: '50', optionCount: '4' });
+  const g0 = r.data.questions && r.data.questions[0];
+  const g1 = r.data.questions && r.data.questions[1];
+  ok('tạo câu hỏi từ file .xlsx 2 sheet & 12 cột đúng cấu trúc', r.status === 200 && r.data.questions.length === 2 && g0.options.length === 4 && g0.options[g0.correct] === '13h00 – 17h00' && g0.explanation.includes('Sáng 8h00') && g0.reference === 'Phần 1. Giờ làm việc – Điều 3' && g1.options[g1.correct] === '45 ngày', r.data);
+
   r = await call('/api/admin/questions/template');
   ok('tải file Excel mẫu', r.status === 200 && r.data.length > 1000);
   r = await call('/api/admin/questions/export');
@@ -270,6 +288,7 @@ async function main() {
   const adminJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'admin.js'), 'utf8');
   ok('admin.js đã bỏ cảnh báo Render / trạng thái lưu cục bộ', !/UPSTASH_REDIS_REST_URL|Trạng thái lưu trữ/i.test(adminJs));
   ok('admin.js có nút con mắt hiện/ẩn mật khẩu cho đăng nhập và đổi mật khẩu', adminJs.includes('pw-toggle') && (adminJs.match(/pwWrap\((?:pass|cur|nw|nw2)\)/g) || []).length === 4);
+  ok('admin.js cho phép chọn file .xlsx ở mục Tự động đọc & tạo câu hỏi', adminJs.includes("accept: '.xlsx,.csv,.docx,.pdf,.txt,.md,.json'"));
 
   r = await call('/api/admin/backup');
   ok('tải bản sao lưu JSON hợp lệ và không lộ secret/admin', r.status === 200 && r.data.laws.length === 1 && r.data.questions.length === 12 && r.data.results.length === 1 && r.data.images && !r.data.secret && !r.data.admin);
