@@ -70,12 +70,12 @@ a { color: var(--primary); }
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 52px; height: 46px; padding: 0 12px; border-radius: 14px; font-weight: 800; font-size: 1.05rem;
   background: #fff; border: 2px solid var(--line); color: var(--ink); cursor: pointer;
-  transition: background .15s, border-color .15s, opacity .15s;
+  transition: background .15s, border-color .15s, color .15s, opacity .15s;
 }
 .font-btn .zoom-icon { display: block; width: 22px; height: 22px; flex: none; }
-.font-btn.plus { border-color: var(--primary); color: var(--primary); }
-.font-btn:hover:not(:disabled) { background: #f1f4fa; }
-.font-btn:disabled { opacity: .4; cursor: not-allowed; }
+.font-btn.active { border-color: var(--primary); color: var(--primary); background: #eef4ff; }
+.font-btn:hover:not(:disabled) { background: #f1f4fa; border-color: var(--primary); color: var(--primary); }
+.font-btn:disabled { opacity: .38; cursor: not-allowed; }
 
 /* ---------- Khung chính ---------- */
 main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 16px 36px; }
@@ -275,7 +275,7 @@ mark { background: #ffe58a; color: inherit; border-radius: 4px; padding: 0 2px; 
 .search-box input::-webkit-search-cancel-button { display: none; }
 .date-row { display: flex; gap: 10px; }
 .date-row .input:first-child { flex: 1; min-width: 0; }
-.year-select { flex: none; width: 150px; cursor: pointer; }
+.year-select { flex: none; width: 165px; cursor: pointer; }
 .label-hint { font-weight: 500; color: var(--muted); font-size: .88rem; }
 .lb-wrap { max-width: 700px; margin: 0 auto; }
 .lb-card { padding: 18px 20px; }
@@ -418,7 +418,7 @@ mark { background: #ffe58a; color: inherit; border-radius: 4px; padding: 0 2px; 
   .q-panel { padding: 18px 14px; }
   .score-big { font-size: 3.2rem; }
   .q-grid { grid-template-columns: repeat(5, 1fr); }
-  .year-select { width: 130px; }
+  .year-select { width: 142px; }
 }
 @media (max-width: 380px) { .brand-org { display: none; } .font-btns { gap: 6px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

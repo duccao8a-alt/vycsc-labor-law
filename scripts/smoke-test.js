@@ -18,10 +18,14 @@ async function main() {
   console.log('Validators');
   const nameCases = [
     ['Nguyễn Văn A', true], ['Trần Thị Bích Ngọc', true], ['Đỗ Minh Quân', true], ['  lê   văn   hùng ', true],
-    ['', false], ['Nguyen Van An', false], ['Nguyễn Văn 2', false], ['Nguyễn Văn A!', false], ['Nguyễn', false],
-    ['Nguyễn Văn @n', false], ['Nguyễn-Văn An', false], ['Nguyễn Vănnn A', false], ['123 456', false]
+    ['Nguyen Van An', true], ['Tran Thi Bich Ngoc', true], ['Hoang Phuc', true], ['Tran Kim Cuc', true],
+    ['', false], ['Nguyễn Văn 2', false], ['Nguyễn Văn A!', false], ['Nguyễn', false],
+    ['Nguyễn Văn @n', false], ['Nguyễn-Văn An', false], ['Nguyễn Vănnn A', false], ['123 456', false],
+    ['Nguyen Van Vcl', false], ['Dit Me May', false], ['Thang Oc Cho', false], ['Do Ngu Ngoc', false],
+    ['Fuck You', false], ['Test Test', false], ['Haha Hihi', false], ['d i t m e', false]
   ];
   for (const [n, exp] of nameCases) ok(`tên "${n}" ${exp ? 'hợp lệ' : 'không hợp lệ'}`, V.validateName(n).ok === exp, V.validateName(n));
+  ok('tên tục tĩu báo thông báo chuẩn không phù hợp', V.validateName('Thang Oc Cho').message === V.PROFANITY_MSG);
   ok('tên rỗng báo "Vui lòng không được để trống"', V.validateName('').message === 'Vui lòng không được để trống');
   ok('tên có số báo "Tên không hợp lệ"', V.validateName('Nguyễn Văn 2').message === 'Tên không hợp lệ');
   const yearCases = [['1990', true], ['1950', true], ['2010', true], ['2011', false], ['1949', false], ['19900', false], ['99', false], ['', false], ['abcd', false], [1985, true]];
@@ -59,7 +63,7 @@ async function main() {
   r = await call('/');
   const homeHtml = r.data.toString('utf8');
   ok('trang chủ HTML không còn chữ "Sổ tay"', r.status === 200 && !/sổ tay/i.test(homeHtml));
-  ok('trang chủ dùng biểu tượng kính lúp thay cho A-/A+', homeHtml.includes('class="zoom-icon"') && !homeHtml.includes('>A−<') && !homeHtml.includes('>A+<'));
+  ok('trang chủ dùng biểu tượng kính lúp thay cho A-/A+ và không cố định sáng nút +', homeHtml.includes('class="zoom-icon"') && !homeHtml.includes('>A−<') && !homeHtml.includes('>A+<') && !homeHtml.includes('font-btn plus'));
   r = await call('/api/admin/settings');
   ok('admin API cần đăng nhập', r.status === 401);
   r = await call('/api/quiz/start', { method: 'POST', body: { name: 'Nguyễn Văn A', birthYear: 1990 } });

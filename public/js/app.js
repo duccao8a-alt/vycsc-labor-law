@@ -16,17 +16,42 @@
   };
 
   /* ============================== Cỡ chữ ============================== */
-  var SIZES = [18, 20, 22, 24, 27];
-  var sizeIdx = 0;
-  try { sizeIdx = Math.min(SIZES.length - 1, Math.max(0, +localStorage.getItem('vycsc_fs') || 0)); } catch (e) {}
+  var SIZES = [16, 18, 20, 22, 24, 27];
+  var DEFAULT_SIZE_IDX = 1;
+  var sizeIdx = DEFAULT_SIZE_IDX;
+  var activeZoomBtn = null;
+  try {
+    var savedFs = localStorage.getItem('vycsc_fs');
+    if (savedFs !== null && savedFs !== '') {
+      sizeIdx = Math.min(SIZES.length - 1, Math.max(0, +savedFs || 0));
+      if (sizeIdx < DEFAULT_SIZE_IDX) activeZoomBtn = 'minus';
+      else if (sizeIdx > DEFAULT_SIZE_IDX) activeZoomBtn = 'plus';
+    }
+  } catch (e) {}
+  var btnMinus = document.getElementById('fontMinus');
+  var btnPlus = document.getElementById('fontPlus');
   function applySize() {
     document.documentElement.style.fontSize = SIZES[sizeIdx] + 'px';
     try { localStorage.setItem('vycsc_fs', String(sizeIdx)); } catch (e) {}
-    document.getElementById('fontMinus').disabled = sizeIdx === 0;
-    document.getElementById('fontPlus').disabled = sizeIdx === SIZES.length - 1;
+    btnMinus.disabled = sizeIdx === 0;
+    btnPlus.disabled = sizeIdx === SIZES.length - 1;
+    btnMinus.classList.toggle('active', activeZoomBtn === 'minus' && !btnMinus.disabled);
+    btnPlus.classList.toggle('active', activeZoomBtn === 'plus' && !btnPlus.disabled);
   }
-  document.getElementById('fontMinus').addEventListener('click', function () { if (sizeIdx > 0) { sizeIdx--; applySize(); } });
-  document.getElementById('fontPlus').addEventListener('click', function () { if (sizeIdx < SIZES.length - 1) { sizeIdx++; applySize(); } });
+  btnMinus.addEventListener('click', function () {
+    if (sizeIdx > 0) {
+      sizeIdx--;
+      activeZoomBtn = 'minus';
+      applySize();
+    }
+  });
+  btnPlus.addEventListener('click', function () {
+    if (sizeIdx < SIZES.length - 1) {
+      sizeIdx++;
+      activeZoomBtn = 'plus';
+      applySize();
+    }
+  });
   applySize();
 
   /* ============================== Tiện ích ============================== */
