@@ -100,10 +100,11 @@ async function main() {
     'Mục lục (tiếp)',
     'Phần 3. Trang phục, tác phong18',
     'Phần 1. Giờ làm việc',
-    '1. Giờ làm việc hành chính là mấy giờ?',
+    'Câu 1. Giờ làm việc hành chính là mấy giờ?',
     'Giờ làm việc hành chính từ 8h00 đến 17h00, nghỉ trưa 1 giờ.',
     '8',
-    '2. Bộ phận làm theo ca thì giờ giấc thế nào?',
+    'Phần 1. Giờ làm việc',
+    'Câu 2. Bộ phận làm theo ca thì giờ giấc thế nào?',
     'Theo phân công ca trực của đơn vị.',
     'Phần 2. Nghỉ phép, nghỉ việc riêng',
     '12. Một năm được nghỉ phép bao nhiêu ngày?',
@@ -117,9 +118,9 @@ async function main() {
   r = await upload('/api/admin/laws/upload', 'so-tay.txt', handbookTxt, { title: 'Sổ tay thử nghiệm' });
   const hbLaw = r.data.law;
   const hbAllText = JSON.stringify(hbLaw);
-  ok('sổ tay bỏ hoàn toàn mục lục trùng lặp (chỉ còn 2 phần thật)', r.status === 200 && hbLaw.sections.length === 2, hbLaw && hbLaw.sections.map((s) => s.title));
+  ok('sổ tay bỏ hoàn toàn mục lục trùng lặp và gộp header trang lặp (chỉ còn 2 phần thật)', r.status === 200 && hbLaw.sections.length === 2, hbLaw && hbLaw.sections.map((s) => s.title));
   ok('tiêu đề phần sổ tay không dính số trang', hbLaw.sections[0].title === 'Phần 1. Giờ làm việc' && hbLaw.sections[1].title === 'Phần 2. Nghỉ phép, nghỉ việc riêng', hbLaw.sections.map((s) => s.title));
-  ok('sổ tay tách câu hỏi thành các mục sạch, không còn Mục lục (tiếp) hay số trang rời', hbLaw.sections[0].articles.length === 2 && hbLaw.sections[1].articles.length === 2 && !/Mục lục/i.test(hbAllText) && !hbLaw.sections[1].articles[0].content.split('\n').includes('13'), hbLaw.sections[1].articles);
+  ok('sổ tay bỏ chữ "Câu 1."/"Câu 2." ở tiêu đề mục và không còn số trang rời', hbLaw.sections[0].articles.length === 2 && hbLaw.sections[0].articles[0].title === 'Giờ làm việc hành chính là mấy giờ?' && hbLaw.sections[0].articles[1].title === 'Bộ phận làm theo ca thì giờ giấc thế nào?' && hbLaw.sections[1].articles.length === 2 && !/Mục lục/i.test(hbAllText) && !hbLaw.sections[1].articles[0].content.split('\n').includes('13'), hbLaw.sections);
   // Xoá văn bản sổ tay thử nghiệm để không ảnh hưởng đếm số văn bản ở các bước test dưới
   await call('/api/admin/laws/' + hbLaw.id, { method: 'DELETE' });
 

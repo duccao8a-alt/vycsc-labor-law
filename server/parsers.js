@@ -311,6 +311,10 @@ function parseLawText(text, fallbackTitle) {
           i++;
         }
       }
+      // Bỏ qua tiêu đề lặp lại do header mỗi trang PDF (ví dụ "Phần 1. Giờ làm việc" lặp lại ở đầu trang tiếp theo)
+      if (curSec && !hadPage && norm(curSec.title) === norm(title)) {
+        continue;
+      }
       newSection(title, hadPage);
       continue;
     }
@@ -321,12 +325,12 @@ function parseLawText(text, fallbackTitle) {
       continue;
     }
 
-    // Trong sổ tay hỏi đáp (không chia theo Điều), tách từng câu hỏi đánh số ("1. ...?", "Câu 1. ...?") thành mục riêng
+    // Trong sổ tay hỏi đáp (không chia theo Điều), tách từng câu hỏi đánh số ("1. ...?", "Câu 1. ...?") thành mục riêng và bỏ tiền tố "Câu X."
     const insideLegalArticle = curArt && /^Điều\s+\d+/i.test(curArt.title);
     if (!insideLegalArticle && line.length <= 220) {
       const qm = QNA_QUESTION_RE.exec(line);
       if (qm) {
-        newArticle((qm[1] ? 'Câu ' : '') + qm[2] + '. ' + qm[3]);
+        newArticle(qm[3]);
         continue;
       }
       // Câu hỏi PDF bị ngắt làm 2 dòng (dòng 1: "14. Năm nay chưa nghỉ...", dòng 2: "...được không?")
@@ -334,7 +338,7 @@ function parseLawText(text, fallbackTitle) {
       if (qs && !/[.:;!?]$/.test(line) && lines[i + 1]) {
         const nextSt = stripTrailingPageNum(lines[i + 1]);
         if (nextSt.text && nextSt.text.length <= 120 && /\?$/.test(nextSt.text) && !CHAPTER_RE.test(nextSt.text) && !QNA_START_RE.test(nextSt.text)) {
-          newArticle((qs[1] ? 'Câu ' : '') + qs[2] + '. ' + qs[3] + ' ' + nextSt.text);
+          newArticle(qs[3] + ' ' + nextSt.text);
           i++;
           continue;
         }
@@ -357,7 +361,7 @@ function parseLawText(text, fallbackTitle) {
   const activeSections = filteredSections.length ? filteredSections : sections;
 
   // Bỏ phần mở đầu quá ngắn (tiêu đề, quốc hiệu...) nếu sau đó đã có điều/câu hỏi
-  const hasArticles = activeSections.some((s) => s.articles.some((a) => /^Điều |^(?:Câu\s+)?\d+\.\s+.+\?$/i.test(a.title)));
+  const hasArticles = activeSections.some((s) => s.articles.some((a) => /^Điều |\?$/i.test(a.title)));
   if (hasArticles) {
     const first = activeSections[0];
     if (first && first.articles.length && first.articles[0].title === 'Phần mở đầu') {
@@ -426,9 +430,9 @@ function valueToLines(v) {
 
 function jsonItemToArticle(it, idx) {
   if (typeof it === 'string') return { id: uid(4), title: 'Mục ' + (idx + 1), content: it };
-  const num = pick(it, ['so', 'stt', 'so_cau', 'so_thu_tu']);
   const q = pick(it, ['cau_hoi', 'hoi', 'tieu_de', 'ten', 'title', 'question']);
-  const title = (num !== undefined && q ? `Câu ${num}. ` : '') + (q || pick(it, ['ten']) || 'Mục ' + (idx + 1));
+  const rawTitle = q || pick(it, ['ten']) || 'Mục ' + (idx + 1);
+  const title = clean(rawTitle).replace(/^Câu\s+\d+\s*[.:)\-–]?\s*/i, '');
   const lines = [];
   lines.push(...valueToLines(pick(it, ['tra_loi', 'noi_dung', 'content', 'answer', 'mo_ta'])));
   const bang = pick(it, ['bang', 'table']);

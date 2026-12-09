@@ -171,6 +171,28 @@
     return box;
   }
 
+  function cleanArticleTitle(title) {
+    return String(title || '').replace(/^Câu\s+\d+\s*[.:)\-–]?\s*/i, '').trim() || String(title || '');
+  }
+
+  function normalizeLawsForDisplay(list) {
+    return (list || []).map(function (doc) {
+      var merged = [];
+      (doc.sections || []).forEach(function (sec) {
+        var arts = (sec.articles || []).map(function (a) {
+          return Object.assign({}, a, { title: cleanArticleTitle(a.title) });
+        });
+        var prev = merged[merged.length - 1];
+        if (prev && UI.foldChars(prev.title) === UI.foldChars(sec.title)) {
+          prev.articles = prev.articles.concat(arts);
+        } else {
+          merged.push(Object.assign({}, sec, { articles: arts }));
+        }
+      });
+      return Object.assign({}, doc, { sections: merged });
+    });
+  }
+
   function articleNode(a, tokens, open) {
     return h('details', { class: 'article', open: open }, h('summary', null, h('span', null, highlight(a.title, tokens))), renderContent(a.content, tokens));
   }
@@ -178,7 +200,7 @@
   async function viewLookup() {
     loading();
     if (!laws) {
-      try { laws = await api('/api/laws'); }
+      try { laws = normalizeLawsForDisplay(await api('/api/laws')); }
       catch (e) { return errorView(e.message, viewLookup); }
     }
     var st = state.lookup;
