@@ -68,7 +68,7 @@ const STANDALONE_PAGE_RE = /^(?:(?:Trang|TRANG|Page)\s*\d{1,4}(?:\s*\/\s*\d{1,4}
 const TOC_HEADING_RE = /^MỤC\s+LỤC(?:\s*\(tiếp(?:\s+theo)?\))?\s*:?$/i;
 const CITATION_PAREN_RE = /^\(\s*Điều\s+\d+[^)]*\)\s*\.?$/i;
 const TRAILING_CITATION_RE = /\s*\(\s*Điều\s+\d+[^)]*\)\s*\.?$/i;
-const LABEL_LINE_RE = /^[^:.!?]{2,42}:\s+\S/;
+const LABEL_LINE_RE = /^\p{Lu}[^:.!?]{1,42}:\s+\S/u;
 
 // PDF thường ngắt dòng giữa câu và xen số trang: bỏ số trang đứng riêng và nối các dòng cùng đoạn.
 function joinPdfLines(text) {

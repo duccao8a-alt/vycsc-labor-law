@@ -156,13 +156,23 @@
     return out;
   }
 
-  var KEY_NUM_RE = /(\b\d{1,2}h\d{2}\s*[–\-]\s*\d{1,2}h\d{2}\b|\b\d{1,2}h\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b(?:Mẫu\s+\d+[a-z]?)\b|\b\d+(?:[.,]\d+)*\s*(?:°C|%|giờ|phút|ngày làm việc|ngày nghỉ|ngày|tháng|năm|tuần|lần|triệu đồng|nghìn đồng|đồng)\b)/gi;
+  var KEY_NUM_RE = /((?:\b\d{1,2}h\d{2}\s*[–\-]\s*\d{1,2}h\d{2}|\b\d{1,2}h\d{2}|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\bMẫu\s+\d+[a-z]?|\b\d+(?:[.,]\d+)*\s*(?:°C|%|giờ|phút|ngày làm việc|ngày nghỉ|ngày|tháng|năm|tuần|lần|triệu đồng|nghìn đồng|đồng)))(?=$|[\s.,;:!?()–\-\/])/gi;
+
+  function capitalizeFirst(s) {
+    var str = String(s || '');
+    if (!str) return str;
+    var first = str.charAt(0);
+    if (/^\p{Ll}$/u.test(first)) {
+      return first.toLocaleUpperCase('vi-VN') + str.slice(1);
+    }
+    return str;
+  }
 
   function renderRichText(text, tokens) {
-    var s = String(text || '');
-    // Tách nhãn đầu mục dạng "Lái xe: ...", "Khẩn cấp: ..." để in đậm theo chuẩn văn bản văn phòng
+    var s = capitalizeFirst(text);
+    // Tách nhãn đầu mục bắt đầu bằng chữ hoa (ví dụ "Ví dụ: ...", "Sau ngày 01/4: ...") để in đậm màu đen chuẩn văn phòng
     var out = [];
-    var labelMatch = /^([^:.!?]{2,42}:)(\s+)(.+)$/.exec(s);
+    var labelMatch = /^(\p{Lu}[^:.!?]{1,95}:)(\s+)(.+)$/u.exec(s);
     var body = s;
     if (labelMatch) {
       out.push(h('strong', { class: 'doc-label' }, highlight(labelMatch[1], tokens)));
@@ -261,7 +271,8 @@
     for (var i = 0; i < rawLines.length; i++) {
       var line = rawLines[i];
       var prev = joined[joined.length - 1];
-      var isStructuredLine = /^[-•–|]/.test(line) || /^([a-zđ]|[ivx]+|\d+)[.)]\s/i.test(line) || /^[^:.!?]{2,42}:\s+\S/.test(line);
+      var startsLower = /^\p{Ll}/u.test(line);
+      var isStructuredLine = !startsLower && (/^[-•–|]/.test(line) || /^([a-zđ]|[ivx]+|\d+)[.)]\s/i.test(line) || /^\p{Lu}[^:.!?]{1,42}:\s+\S/u.test(line));
       var prevEndsClean = prev && /[.!?:;…]$/.test(prev);
       if (prev && !prevEndsClean && !prev.startsWith('|') && !isStructuredLine) {
         joined[joined.length - 1] = prev + ' ' + line;
@@ -492,11 +503,16 @@
     var touched = {};
     var nameIn = h('input', { class: 'input', id: 'name', type: 'text', placeholder: 'Nguyễn Văn A', autocomplete: 'name', maxlength: '60', value: last.name || '' });
     var nameErr = h('div', { class: 'field-error', role: 'alert' });
-    var yearIn = h('input', { class: 'input', id: 'birthYear', type: 'text', inputmode: 'numeric', placeholder: 'Ví dụ: 1990', maxlength: '4', autocomplete: 'off', value: last.birthYear || '' });
+    var yearIn = h('input', { class: 'input year-in', id: 'birthYear', type: 'text', inputmode: 'numeric', placeholder: 'Nhập hoặc chọn năm sinh (ví dụ: 1990)', maxlength: '4', autocomplete: 'off', value: last.birthYear || '' });
     var yearErr = h('div', { class: 'field-error', role: 'alert' });
-    var yearSel = h('select', { class: 'input year-select', 'aria-label': 'Chọn năm sinh từ danh sách' }, h('option', { value: '' }, 'Chọn năm'));
+    var yearSel = h('select', { class: 'year-pick-native', 'aria-label': 'Chọn năm sinh từ danh sách', title: 'Chọn năm sinh từ danh sách' }, h('option', { value: '' }, 'Chọn năm sinh'));
     for (var yy = V.MAX_YEAR; yy >= V.MIN_YEAR; yy--) yearSel.appendChild(h('option', { value: String(yy) }, String(yy)));
     yearSel.value = last.birthYear ? String(last.birthYear) : '';
+    var yearCombo = h('div', { class: 'year-combo' },
+      yearIn,
+      h('div', { class: 'year-pick-wrap', 'aria-hidden': 'false' },
+        h('span', { class: 'year-pick-ico', 'aria-hidden': 'true' }, '▾'),
+        yearSel));
 
     var submitBtn = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Xác nhận');
     var formErr = h('div', { class: 'field-error', role: 'alert', style: { textAlign: 'center' } });
@@ -550,7 +566,7 @@
       h('div', { class: 'field' }, h('label', { for: 'name' }, 'Họ và tên'), nameIn, nameErr),
       h('div', { class: 'field' },
         h('label', { for: 'birthYear' }, 'Năm sinh ', h('span', { class: 'label-hint' }, '(Từ ' + V.MIN_YEAR + ' đến ' + V.MAX_YEAR + ')')),
-        h('div', { class: 'date-row' }, yearIn, yearSel),
+        yearCombo,
         yearErr),
       formErr,
       h('div', { class: 'form-actions' },
