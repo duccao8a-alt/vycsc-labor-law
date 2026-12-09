@@ -800,8 +800,20 @@ app.get('/uploads/:name', (req, res, next) => {
   res.setHeader('Cache-Control', 'public, max-age=604800');
   res.send(Buffer.from(img.data, 'base64'));
 });
-app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
-app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '5m', extensions: ['html'] }));
+app.get('/admin', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
+});
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  maxAge: 0,
+  etag: true,
+  extensions: ['html'],
+  setHeaders: (res, filePath) => {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  }
+}));
 app.use('/api', (req, res) => fail(res, 'Không tìm thấy', 404));
 app.use((req, res) => res.status(404).sendFile(path.join(__dirname, '..', 'public', 'index.html')));
 
